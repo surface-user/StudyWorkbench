@@ -10,11 +10,27 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import url2pathname
 
 
+def check_backend_install_metadata(backend):
+    for path in backend.rglob('*.dist-info/direct_url.json'):
+        with path.open('rb') as stream:
+            raw = stream.read(65537)
+        if len(raw) > 65536:
+            raise ValueError('Oversized Python installation metadata')
+        try:
+            url = json.loads(raw)['url']
+            scheme = urlsplit(url).scheme if isinstance(url, str) else ''
+        except (ValueError, TypeError, KeyError):
+            raise ValueError('Invalid Python installation metadata') from None
+        if len(scheme) < 2 or scheme.rsplit('+', 1)[-1] == 'file':
+            raise ValueError('Frozen backend contains a local installation path; install by package name')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", type=Path, required=True)
     args = parser.parse_args()
     stage = args.stage.resolve()
+    check_backend_install_metadata(stage / 'backend')
     licenses = stage / "licenses"
     licenses.mkdir(exist_ok=True)
     packages = []

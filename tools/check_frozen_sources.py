@@ -5,6 +5,7 @@ from pathlib import Path
 from types import CodeType
 
 from PyInstaller.archive.readers import CArchiveReader
+from release_inventory import check_backend_install_metadata
 
 
 def equivalent(actual, expected):
@@ -30,6 +31,7 @@ def main():
     args = parser.parse_args()
     if sys.version_info[:3] != (3, 13, 17):
         raise RuntimeError('Run with the pinned CPython 3.13.17 release interpreter, not a different bytecode version')
+    check_backend_install_metadata(args.exe.parent)
     source_migrations = Path(__file__).resolve().parents[1] / 'backend/migrations'
     staged_migrations = args.exe.parent / '_internal/migrations'
     scripts = [source_migrations / 'env.py', *source_migrations.glob('versions/*.py')]
