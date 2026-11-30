@@ -4,3 +4,8 @@
 dev/archive/evidence/** -whitespace
 dev/records/**/evidence/** -whitespace
 contracts/samples/question-files-v1/*.md whitespace=-blank-at-eof
+# Preserve the bytes of pinned upstream notices and source records.
+packaging/licenses/cpython-native-3.13.17/* -text
+packaging/licenses/latex2mathml-3.81.1/* -text
+packaging/licenses/cpython-native-3.13.17/OpenSSL-LICENSE.txt whitespace=cr-at-eol
+packaging/licenses/latex2mathml-3.81.1/LPPL-1.3c.txt whitespace=-blank-at-eof
