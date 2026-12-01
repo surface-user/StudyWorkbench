@@ -23,6 +23,7 @@ from .documents import convert_document
 from .explorer import node_in, relative_node
 from .imports import read_resource, resource_path
 from .markdown_merge import preview_merge
+from .office_inputs import MAX_SOURCE
 from .office_previews import OfficePreviews
 from .workspaces import require_workspace
 
@@ -70,13 +71,14 @@ def write_new(path, data):
         raise HTTPException(409, '写入失败，原件、草稿及已写入字节保留') from error
 
 
-def raster(data, mode, page=1):
+def raster(data, mode, page=1, *, first_position=None):
     command = [sys.executable]
     if not getattr(sys, 'frozen', False):
         command.extend(['-m', 'study_workbench'])
     command.extend(['--view-document', mode])
     try:
-        result = subprocess.run(command, input=json.dumps({'page': page}).encode() + b'\n' + data,
+        options = {'page': page} if first_position is None else {'first_position': first_position}
+        result = subprocess.run(command, input=json.dumps(options).encode() + b'\n' + data,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20,
                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
                                 env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8',
@@ -90,6 +92,8 @@ def raster(data, mode, page=1):
     except (subprocess.TimeoutExpired, ValueError) as error:
         if mode == 'xlsx':
             raise HTTPException(422, 'XLSX只读解析失败或超过20秒：可能损坏、加密、含外部关系或超出预算；原件保留') from error
+        if mode == 'docx-outline':
+            raise HTTPException(422, 'Word 正文预览失败或超时；原件保留') from error
         raise HTTPException(422, '文档渲染失败或超过20秒；可能损坏、加密或超限，原件保留') from error
 
 
@@ -390,6 +394,30 @@ class DocumentFiles:
             data, info = self.previews.read_pdf(workspace_id, node_id, preview_id)
             return dict(source_resource_id=info['source_resource_id'], source_sha256=info['source_sha256'],
                         pdf_sha256=info['pdf_sha256'], **raster(data, 'pdf-page', page))
+
+        @router.get('/document-word-outline')
+        @limited_view
+        def word_outline(workspace_id: str, node_id: str, expected_sha256: str = Query(pattern='^[0-9a-f]{64}$'),
+                         first_position: int = Query(1, ge=1, le=200000)):
+            with Session(self.engine) as session:
+                node, original, suffix = self.locate(session, workspace_id, node_id)
+                if node.removed_at is not None or original.workspace_id != workspace_id:
+                    raise HTTPException(404, 'Word 原件不存在')
+                if suffix != '.docx':
+                    raise HTTPException(422, 'Word 正文位置预览只支持 DOCX')
+                try:
+                    parts = PurePosixPath(archive_path(original.relative_path)).parts
+                    if parts[:2] != ('workspaces', workspace_id) or type(original.size) is not int or original.size < 0:
+                        raise ValueError('Invalid source metadata')
+                except ValueError as error:
+                    raise HTTPException(409, 'Word 原件归属不符；文件保留') from error
+                if original.sha256 != expected_sha256:
+                    raise HTTPException(409, 'Word 原件版本已变化；文件保留')
+                if original.size > MAX_SOURCE:
+                    raise HTTPException(413, 'Word 正文预览最多支持 32 MiB；原件保留')
+                data = read_resource(self.root, original)
+            return {**raster(data, 'docx-outline', first_position=first_position),
+                    'resource_id': original.id, 'source_sha256': expected_sha256}
 
         @router.get('/document-page')
         @limited_view
