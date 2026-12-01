@@ -192,14 +192,19 @@ def test_cli_requires_all_scope_confirmation_and_reports_without_app_startup(tmp
     assert snapshot(tmp_path) == before
 
 
-def test_cross_workspace_physical_reference_is_rejected_before_read(tmp_path, monkeypatch):
+@pytest.mark.parametrize('relative', [
+    'workspaces/foreign/originals/unrelated.bin',
+    'unrelated.bin',
+    'WORKSPACES/default/originals/unrelated.bin',
+])
+def test_cross_workspace_physical_reference_is_rejected_before_read(tmp_path, monkeypatch, relative):
     library(tmp_path)
-    target = tmp_path / 'workspaces/foreign/originals/unrelated.bin'
-    target.parent.mkdir(parents=True)
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(b'not part of the default workspace')
     with sqlite3.connect(tmp_path / 'study.db') as db:
         db.execute("UPDATE resources SET relative_path=? WHERE workspace_id='default'",
-                   (target.relative_to(tmp_path).as_posix(),))
+                   (relative,))
     before = snapshot(tmp_path)
     original_open = Path.open
     def guarded(path, *args, **kwargs):
@@ -210,6 +215,38 @@ def test_cross_workspace_physical_reference_is_rejected_before_read(tmp_path, mo
         result = scan.check_library(tmp_path)
     assert any(i['code'] == 'cross_workspace_reference' for i in result['issues'])
     assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize('missing', ['table', 'column'])
+def test_current_revision_requires_complete_schema(tmp_path, missing):
+    library(tmp_path)
+    with sqlite3.connect(tmp_path / 'study.db') as db:
+        db.execute('DROP TABLE analysis_review_revisions')
+        if missing == 'column':
+            db.execute('CREATE TABLE analysis_review_revisions (id INTEGER)')
+    before = snapshot(tmp_path)
+    result = scan.check_library(tmp_path)
+    assert not result['healthy'] and not result['complete']
+    assert any(i['code'] == 'required_schema' for i in result['issues'])
+    assert snapshot(tmp_path) == before
+
+
+def test_unsafe_sqlite_sidecar_is_rejected_before_connect(tmp_path, monkeypatch):
+    library(tmp_path)
+    no_links = scan.no_links
+
+    def reject_sidecar(path):
+        if path.name == 'study.db-wal':
+            raise ValueError('fixture rejected sidecar')
+        no_links(path)
+
+    def fail_connect(_path):
+        pytest.fail('database opened before its sidecars were checked')
+
+    monkeypatch.setattr(scan, 'no_links', reject_sidecar)
+    monkeypatch.setattr(scan, 'connect', fail_connect)
+    report = scan.check_library(tmp_path)
+    assert not report['complete'] and not report['healthy']
 
 
 def test_prepared_save_without_pending_bytes_is_a_reconciliation_warning_not_a_missing_file(tmp_path):

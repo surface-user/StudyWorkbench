@@ -6,6 +6,8 @@
 
 Windows Python 3.13.17 执行 `python -m pytest -q backend/tests/test_library_integrity.py backend/tests/test_integrity_recovery_faults.py backend/tests/test_backup_store.py`，51 项通过，退出 0。受控测试目录启用了 Windows 临时目录联接，Ruff 和 Git 差异检查退出 0。冻结探针以当前候选的 CI 结果为准。人工测试按 ADR 0013 取消。
 
+独立评审发现原候选对工作空间目录前缀核对不完整，也可能在库迁移编号正确但缺表或缺列时报健康。修正后要求受管路径在解析前严格属于记录空间，复用首发备份的必要表及数据列检查，并在 SQLite 打开前拒绝不安全的边车路径。冻结探针核对活跃实例锁的具体拒绝原因。原命令复跑 56 项，全部通过，退出 0。
+
 2026-11-06，用户要求继续推进数据可靠性。依现行规则不执行人工/Computer Use，不接模型，不删除学习资料；沿用ponytail最小完整实现，不增加依赖。
 
 ## 设计与本轮任务

@@ -60,6 +60,7 @@ def main():
         blocked = subprocess.run(command + ['--check-library', '--confirm-all-workspaces'], env=env, cwd=root,
                                  capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         assert blocked.returncode != 0, 'Diagnostics bypassed the active application lock'
+        assert '正在被另一个 StudyWorkbench 实例使用' in blocked.stderr.decode('utf-8', errors='replace'), blocked.stderr
         process.stdin.close()
         assert process.wait(timeout=20) == 0
         assert not process.stderr.read().strip()

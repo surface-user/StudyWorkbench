@@ -4,7 +4,9 @@ import hashlib
 import importlib.metadata
 import json
 import platform
+import re
 import shutil
+import stat
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 from urllib.request import url2pathname
@@ -25,11 +27,43 @@ def check_backend_install_metadata(backend):
             raise ValueError('Frozen backend contains a local installation path; install by package name')
 
 
+def stage_files(stage):
+    files = {}
+    pending = [stage]
+    while pending:
+        for path in pending.pop().iterdir():
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise ValueError('Release staging contains a link or reparse point')
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(path)
+            elif stat.S_ISREG(info.st_mode):
+                if path != stage / 'build-inventory.json':
+                    files[path.relative_to(stage).as_posix()] = path
+            else:
+                raise ValueError('Release staging contains a non-regular payload')
+    return dict(sorted(files.items()))
+
+
+def license_destination(root, name, file):
+    if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?', name):
+        raise ValueError('Invalid license package directory')
+    relative = Path(file)
+    directory = root / name
+    destination = directory / relative
+    if (relative.drive or relative.root or ':' in str(relative)
+            or any(part.rstrip(' .') != part for part in relative.parts)
+            or not destination.resolve().is_relative_to(directory.resolve())):
+        raise ValueError('Invalid license file destination')
+    return destination
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", type=Path, required=True)
     args = parser.parse_args()
     stage = args.stage.resolve()
+    stage_files(stage)
     check_backend_install_metadata(stage / 'backend')
     licenses = stage / "licenses"
     licenses.mkdir(exist_ok=True)
@@ -46,9 +80,9 @@ def main():
                 continue
             if ".." in file.parts:
                 continue
+            destination = license_destination(licenses, name, file)
             source = Path(dist.locate_file(file))
             if source.is_file():
-                destination = licenses / name / file
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
     python_license = Path(__import__("sys").base_prefix) / "LICENSE.txt"
@@ -62,7 +96,7 @@ def main():
         package_root = Path(url2pathname(urlsplit(uri).path))
         for path in package_root.iterdir():
             if path.is_file() and path.name.lower().startswith(("license", "notice", "copying")):
-                destination = licenses / "dart" / package["name"] / path.name
+                destination = license_destination(licenses / "dart", package["name"], path.name)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, destination)
     sdk = Path(url2pathname(urlsplit(flutter["flutterRoot"]).path))
@@ -73,7 +107,7 @@ def main():
             continue
         for path in package.iterdir():
             if path.is_file() and path.name.lower().startswith(("license", "notice")):
-                destination = licenses / "native" / package.name / path.name
+                destination = license_destination(licenses / "native", package.name, path.name)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, destination)
     json_license = repository / ".local/release-tools/nlohmann-json-3.11.2-LICENSE.MIT"
@@ -81,15 +115,14 @@ def main():
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(json_license, destination)
     files = {}
-    for path in sorted(stage.rglob("*")):
-        if path.is_file() and path.name != "build-inventory.json":
-            with path.open("rb") as handle:
-                files[path.relative_to(stage).as_posix()] = hashlib.file_digest(handle, "sha256").hexdigest()
+    for relative, path in stage_files(stage).items():
+        with path.open("rb") as handle:
+            files[relative] = hashlib.file_digest(handle, "sha256").hexdigest()
     (stage / "build-inventory.json").write_text(json.dumps({
         "python": platform.python_version(), "flutter": flutter["flutterVersion"], "build_environment_packages": packages,
         "files": files, "note": "Build environment list is not the frozen module set. Native/Flutter license review and clean-machine acceptance remain separate.",
     }, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Inventory: {len(files)} files, {len(packages)} build packages; no personal data included")
+    print(f"Inventory: {len(files)} files, {len(packages)} build packages; staged hashes and build metadata only")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path, PurePosixPath
 
 from .backup_archive import SUPPORTED_SCHEMA, archive_path
-from .backup_store import connect, no_links, runtime_file
+from .backup_store import check_required_schema, connect, no_links, runtime_file
 from .data_root import DataLock, validate_root
 
 ENTRY_LIMIT = 20000
@@ -62,7 +62,7 @@ def check_library(directory, *, install=None):
         try:
             archive_path(relative)
             parts = PurePosixPath(relative).parts
-            if workspace is not None and len(parts) >= 2 and parts[0] == 'workspaces' and parts[1] != workspace:
+            if workspace is not None and (len(parts) < 3 or parts[:2] != ('workspaces', workspace)):
                 issue('cross_workspace_reference')
                 return None
             path = root / relative
@@ -126,6 +126,8 @@ def check_library(directory, *, install=None):
 
     with DataLock(root):
         try:
+            for suffix in ('-wal', '-shm', '-journal'):
+                no_links(root / ('study.db' + suffix))
             with closing(connect(root / 'study.db')) as db:
                 db.execute('BEGIN')
                 db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 10000)
@@ -140,6 +142,12 @@ def check_library(directory, *, install=None):
                     issue('unsupported_schema')
                     result['complete'] = False
                     return result
+                try:
+                    check_required_schema(db)
+                except ValueError:
+                    issue('required_schema')
+                    result['complete'] = False
+                    return result
                 for table in ['resources', 'media_entries']:
                     for row in rows(db, table):
                         verify(row['relative_path'], row['sha256'], row['size'],
@@ -150,8 +158,12 @@ def check_library(directory, *, install=None):
                     workspaces[row['node_id']] = row['workspace_id']
                     verify(row['relative_path'], row['indexed_sha256'], working=True, workspace=row['workspace_id'])
                 for row in rows(db, 'document_saves'):
-                    verify(row['backup_path'], row['old_sha256'], workspace=workspaces.get(row['node_id']))
-                    verify(row['pending_path'], row['new_sha256'], optional=True, workspace=workspaces.get(row['node_id']))
+                    workspace = workspaces.get(row['node_id'])
+                    if workspace is None:
+                        issue('database_relationship')
+                        continue
+                    verify(row['backup_path'], row['old_sha256'], workspace=workspace)
+                    verify(row['pending_path'], row['new_sha256'], optional=True, workspace=workspace)
                     if row['status'] == 'prepared':
                         issue('save_requires_reconciliation', severity='warning')
                 for row in rows(db, 'markdown_note_creations'):

@@ -136,9 +136,11 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 
 [实现](../backend/study_workbench/learning_search.py)。`GET W/learning-search?q=...&offset=...&limit=...`：q为1–200字符且非全空白，保留输入空格作为字面匹配；offset≥0，limit1..100默认50。当前活动空间内匹配Unicode casefold后的字面子串，不执行正则、SQL通配符、Markdown或HTML。继承会话、Host/Origin与空间校验，复用最多2份文档处理任务的并发门禁。
 
-范围为活动MD/MARKDOWN节点名及当前工作副本/无副本原文、旧notes标题/文字/公式/附件说明、未移除marks标题/备注；失效来源的书签仍可查。TXT全文、OCR及其他格式不纳入。响应含`query/items/total/offset/limit/has_more/truncated/reasons/scanned/scope`；items含kind=`file_note|legacy_note|mark`、id、title、纯文本snippet、稳定uri，文件附content_sha256，旧笔记/标记附revision。无磁盘路径、媒体能力或正文镜像。
+范围为活动MD/MARKDOWN节点名及当前工作副本/无副本原文、活动TXT节点名及严格UTF-8原件全文、旧notes标题/文字/公式/附件说明、未移除marks标题/备注；失效来源的书签仍可查。OCR及其他格式全文不纳入。响应含`query/items/total/offset/limit/has_more/truncated/reasons/scanned/scope`；items含kind=`file_note|text_resource|legacy_note|mark`、id、title、纯文本snippet、稳定uri，文件附content_sha256，旧笔记/标记附revision。无磁盘路径、媒体能力或正文镜像。
 
-每请求先完整扫描预算范围、按kind/id排序，再分页；total为本次已扫描范围内的匹配数。最多1000份MD、旧笔记/书签共10000条，总文字读取预算16MiB、单MD≤1MiB；坏文件字节计入，超限最多额外1字节探测；旧笔记按JSON字节预检/计费。不支持的旧块、文件缺失/损坏/非UTF-8及任何预算截断均置truncated并列原因；scanned为各类尝试条数、已计费bytes及unreadable，不承诺所有尝试均成功。无匹配且截断时只能称“已扫描范围无匹配”。
+每请求先完整扫描预算范围、按kind/id排序，再分页；total为本次已扫描范围内的匹配数。最多1000份MD/TXT合计、旧笔记/书签共10000条，总文字读取预算16MiB、单MD/TXT≤1MiB；坏文件字节计入，超限最多额外1字节探测；旧笔记按JSON字节预检/计费。不支持的旧块、文件缺失/损坏/非UTF-8及任何预算截断均置truncated并列原因；scanned为各类尝试条数、已计费bytes及unreadable，不承诺所有尝试均成功。无匹配且截断时只能称“已扫描范围无匹配”。
+
+TXT结果kind=text_resource且content_sha256绑定已核原件；正文命中时附完整v1 text_line anchor（workspace_id/resource_item_id/content_sha256/line/line_sha256），按Unicode casefold首个命中映回原文字符位置、LF分行、去行尾CR后计算行hash。snippet优先显示正文命中；只有节点名称匹配时不附anchor，UI明确仅打开资料。此位置为临时搜索结果，不创建书签/学习记录或扩展内部URI语法；打开前重验内容，文档页应用原文行前再次核hash，陈旧位置拒绝。
 
 原生结果分页合并按kind/id去重，失败保留原查询和已读结果；库变化后可刷新，不承诺跨请求快照。打开文件/旧笔记结果前重验hash/revision，变化时要求刷新；书签先打开保留的记录及备注，跳到来源仍须验证位置。内部导航随后再次resolve，不因搜索结果越过空间/墓碑或扩大Agent权限。
 
@@ -196,6 +198,8 @@ UI传`--parent-pipe`，stdout仅阶段/最终结果JSON，关闭stdin表示协�
 
 前缀W/media-downloads，继承Bearer/Host/Origin/空间隔离。POST根路径接收url、name（合法MP4/WebM/M4A文件名）、parent_id可空、request_id（16–100字符）、严格布尔rights_confirmed=true；额外字段拒绝，不接受文件目标路径。同空间同请求同参数重试返回原任务，不同参数409；待办全库32上限429。GET根路径offset≥0、limit=1..100，优先queued/running再创建时间倒序；GET /{id}读取单项。响应含id/name/source_host/parent_id/status/attempt/progress(received,total)/can_resume/result/error/created_at，无完整URL/query、磁盘路径或ETag。
 
+GET根路径可选history=true，改用created_at倒序、id升序的稳定历史顺序，复用offset/limit。可选newest_id为32位小写hex的同空间任务ID，将范围限定为其创建时间/ID上界（含自身），不随queued/running状态变化重排。跨空间或不存在边界404，非法ID或非history模式带边界422；原默认活动优先顺序和列表响应形状保留。上界是时间/ID范围而非事务快照：时钟回拨造成的新任务落入旧范围时，显式刷新重新开始浏览；不承诺同时写入下的事务快照。
+
 POST /{id}/pause保留字节、请求暂停；ready拒绝409。POST /{id}/retry仅mode=resume|restart，活动/完成任务不能重试；resume缺少可信断点409，实际字节/版本不符时任务失败且旧部分保留，restart换新attempt不覆盖旧文件。result为resource_item_id/media_id/deduplicated。重启queued/running转interrupted，不自动联网；任务缺失/跨空间404。HTTP创建成功表示排队，不表示下载、解码或验收通过。
 
 源/重定向/DNS固定、TLS、字节/磁盘及超时约束见学习契约；当前源仅公网IPv4直链，源质量仅原文件。普通资源管理器提供下载入口，状态/暂停/重试/打开媒体；不暴露路径操作或Agent工具。
@@ -218,6 +222,26 @@ DELETE /{id}撤销；POST /{id}/read-attempts读取原范围作答摘要（id/qu
 
 
 POST /{id}/read-analysis-context返回schema_version=1、workspace_id、scope=summary或content、attempts、question_versions、context_sha256及binary_attachments_read=false/latest_reviews_included=false。仅include_content=true含作答response和实际确认版content/attachments元数据；正文每条≤64KiB、整体UTF-8 JSON≤1MiB，超限413，读前/后复核授权。旧question_version_id=null保持历史未知；不读当前题目冒充历史，不取二进制附件、最新人工评分、事件或笔记。MD/版本元数据损坏409并保留记录。
+
+### 资料授权与读取（当前API已实现，普通资料确认UI待实施）
+
+同一W/agent-grants的POST根路径按purpose封闭区分旧analyze_attempts和新read_resources。新请求只接收purpose、selections（1–100项，以kind/id去重）、confirm=true、expires_in_seconds（严格整数1–900，默认300）；共享100份活动授权，所有额外字段拒绝。返回id/purpose/selections/expires_in_seconds/transport=local_only；撤销复用DELETE /{id}，两用途不可互读，新grant不能用于analysis-drafts。没有模型或远端工具。
+
+selection固定kind=resource_node/legacy_note/learning_mark、严格资源ID、mode=metadata或text（默认metadata）。metadata不能带正文参数，返回数据库安全元数据而不打开正文；不验证原件存在/hash，也不读取目标链接或附件。元数据变化后原grant拒绝。text按类型要求：
+
+- resource_node：representation=original_text或working_text及严格小写64位expected_sha256。仅UTF-8 MD/Markdown/TXT/JSON/CSV/LOG/VTT/SRT；working_text仅已有已保存MD工作文件，不创建/保存草稿。可选严格line从1开始，仅MD/Markdown/TXT；按LF分行、去一尾CR，末尾空行保留，绑定整个权威文件hash，不自动换成最新版本。
+- legacy_note：expected_revision为普通note_revision修订hash；先核结构≤64KiB，再按已知富内容schema/depth限制投影文字/公式/表格文字/标签。未知结构拒绝，不读附件或其他关联笔记。
+- learning_mark：expected_revision为严格正整数；仅本条当前备注、标题和已保存v1 anchor。position_status=missing/removed/not_checked，position_verified=false；不读取目标正文或声称位置仍有效，不加载旧creation_content。
+
+POST /{id}/read-resources无选择参数，返回schema_version=1/purpose/workspace_id/resources/context_sha256/binary_attachments_read=false/links_followed=false。resources固定按kind/id排序，含kind/id/mode/metadata/citation及显式text；citation只含对应身份、权威hash/修订及可选行/行hash。context_sha256按既有规范UTF-8 JSON计算，前像排除该派生字段本身，仅表示字节一致性，不证明可信。响应不返回实际文件路径或访问能力。
+
+PDF单页正文另支持resource_node/mode=text/严格page（1..2000且≤实际页数），每节点每grant一页：original_pdf_text要求expected_sha256为原始PDF；office_pdf_text另须preview_id和expected_source_sha256，expected_sha256为该ready派生PDF。额外line/revision、缺少或混入派生参数均拒绝；不自动生成Office预览或换latest。服务端绑定源Resource、预览状态/大小/页数/源与派生hash/转换器与运行时及选项，读前后复核；来源/归属/版本/文件变化整体拒绝。PDF之外未覆盖格式仍只支持元数据。
+
+该项返回source_binary_read=true、text_status=text或no_extractable_text及文字；citation含authority/source_resource_id/content_sha256、v1 pdf_page或office_pdf_page anchor、提取算法/pypdfium2/PDFium版本及文字UTF-8 hash，Office另含转换器/运行时/选项指纹。只引用所选实际PDF页，不伪造行/字位置或原DOCX页/PPT幻灯片号；空文字不代表页面无内容。所选二进制源会本地读取，附件不读、链接不跟随仍为false，不能混淆。
+
+原PDF或Office原件加派生组合≤8MiB；同一请求所有文件（含末尾完整重读）仍共享16MiB。打开路径必须规范且精确属于workspaces/<当前workspace>/，拒绝链接/重解析及非普通描述符；Python无缓冲读按剩余预算限长，实际大小/打开身份/hash变化拒绝。单页取字先核最多16384个UTF-16单位，严格解码/核实际长度，不丢错字或截断，最终文字≤64KiB/规范上下文含hash≤1MiB保持。内部字节+页子进程复用2查看槽，整个context的读取/解析及编码/hash校验共享20秒协作期限；原生子进程按剩余期限停止、实际stdout达到128KiB即拒绝，不以外层等待代替边界；同步本地I/O并非可即时硬中断。普通阅读/拆题/Office引擎预算不改变，也不声称完整OS沙箱。超限413，忙429，页/版本/路径冲突409，损坏/Unicode/超时422；非法封闭参数仍422。普通单页授权UI及更广无模型组合尚待后续交付，详见[Agent契约](agent-design.md#pdf及office派生页文字层r6-01e)。
+
+一次请求每份正文≤64KiB、最终JSON含引用/hash≤1MiB；源文件≤1MiB、累计实际文件读取含核验重读≤16MiB。整体超限413，不截断或返回部分资料。空间/墓碑/版本、文件hash及读取中变化前后检查，非法格式422、缺失/越界身份404、版本/结构/路径冲突409；已授权资料变更须另确认。受管路径拒绝绝对/ADS/重解析点，打开后必须普通文件；不提供全局原子文件系统快照。授权和指纹只留内存，不改持久学习数据、迁移或备份格式，重启失效；返回前复核授权，已返回字节不可召回。细节见[Agent契约](agent-design.md#通用资料受控读取契约r6-01)。
 
 前缀W/analysis-drafts，仅普通用户业务UI使用，无模型/Agent采用工具：
 

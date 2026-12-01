@@ -2,6 +2,8 @@
 
 ## 发行版本
 
+发布验签使用 `packaging/windows/verify-release-signature.ps1` 核对最终安装器的文件摘要、Windows 信任结果、发布方及时间戳证书。冻结后端入口为 `packaging/windows/verify-backend-signature.ps1`。[验签工具记录](../dev/records/2026-11-26-installer-signature/report.md)
+
 仓库根目录 `pubspec.yaml` 的 `version` 是唯一版本来源，格式为 `主版本.次版本.修订号+构建号`。首版为 `1.0.0+1`，GitHub 标签为 `v1.0.0`。Windows 应用及安装器都从根版本读取版本名和构建号。
 
 正式发版前同步 GitHub 标签，然后执行 `python scripts/release.py prepare` 校验根版本和既往标签。首版维持 `1.0.0+1`。后续小改动和修复可用 `prepare --bump patch` 推进修订号，新功能可用 `--bump minor`，大版本变更可用 `--bump major`。三种方式均将上次正式构建号加一。版本名和构建号都必须高于之前的正式版。此命令只检查或更新根版本，正式标签和发布在发行门槛通过后执行。
@@ -11,6 +13,8 @@
 构建基线Flutter/Dart、独立CPython3.13.17/PyInstaller onedir、Inno Setup portable工具、app-local CRT和WebView2离线安装器；不打包开发Anaconda。版本/来源/许可见[依赖](dependencies.md)。
 
 仓库根先执行packaging/windows/prepare-tools.ps1验证固定下载SHA256/签名并建立.local/release-venv，再执行packaging/windows/build-release.ps1。构建从pubspec.yaml读取版本，写全新staging，收集Python/Dart/Flutter/native许可证、文件hash与PE依赖。Windows构建串行；只能交付配套前端data/app.so与冻结backend，不能只拿exe或旧runner后端。
+
+编译安装器前核对暂存文件路径集合和 SHA-256，拒绝链接或重解析点、非 x64 入口及包含本地安装路径的 Python 包元数据。校验失败时停止编译并保留暂存目录。可选组件继续按各自加载域核对。
 
 可选LibreOffice26.8.1组件以prepare-office-runtime.ps1 -Package <固定MSI> -Destination <新目录>管理镜像解包，不注册系统安装或关联。build-release.ps1默认不带组件；显式-OfficeRuntime <已核目录>才经tools/stage_office_runtime.py复制清单/许可并校验。拒绝覆盖现有组件目录。历史清单19417文件/约1.47GiB（不含MSI/清单），体积属于当时固定版本；默认主包不增加此组件。
 
