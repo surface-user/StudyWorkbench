@@ -101,3 +101,15 @@ Windows前端排除其旧backend后与本批冻结后端配成全新window-bundl
 D F --no-version-check analyze --no-pub：退出0，无问题，101.6秒，analyze.txt。初次完整test未传STUDY_ROOT/STUDY_DATA_DIR，188通过/5跳过/3备份对话框失败（缺测试根导致选择路径校验未完成），flutter-full.txt保留。给独立源码新建.venv目录链接至既有Q环境，不修改依赖；设PYTHONPATH为该源码backend，在apps/desktop运行D F --no-version-check test --no-pub --dart-define=STUDY_ROOT=<独立源码绝对路径> --dart-define=STUDY_DATA_DIR=<独立源码>/.local/flutter-full02 --reporter expanded：退出0，196全通过、45秒，包含真实后端备份恢复/配置/管道退出，flutter-full02.txt。未改失败测试或降低断言。
 
 最终D format --output=none --set-exit-if-changed lib test integration_test首次指出新增居中滚动行未格式化，退出1；按原格式器修正后退出0，87文件0变化。仅空白修正，不重复功能测试；当前head CI继续执行全套。此切片仍REVIEW，等待独立PR和主Agent验收，Windows本地发行构建未重跑，由当前head CI验证。
+## 固定 FFmpeg 源码离线准备
+
+从 [#61](https://github.com/surface-user/StudyWorkbench/pull/61) 移植 DL-03b1 的固定 FFmpeg 9.0.2 源码验证及解包。工具以固定的归档字节数和 SHA-256 验证归档，校验成员路径、数量与展开大小，匹配固定源码提交的四个关键文件。完整读取并核对解包树后才生成验证快照。复验失败保留部分文件及错误，供诊断。
+
+| 命令或操作 | 结果 |
+| --- | --- |
+| `python -m ruff check tools/prepare_ffmpeg_component.py backend/tests/test_ffmpeg_component.py` | 退出 0 |
+| `python -m pytest -q backend/tests/test_ffmpeg_component.py` | 初次 26 项通过、1 项跳过、1 项 Windows 联接夹具权限失败，退出 1。在独立测试目录以允许建立联接的权限原样重跑，27 项通过、文件符号链接权限不足跳过 1 项，退出 0。 |
+| `python tools/prepare_ffmpeg_component.py prepare-source --package <固定归档> --directory <新目录>` | 退出 0，实际准备 10399 个源码文件。 |
+| `python tools/prepare_ffmpeg_component.py verify-source --package <固定归档> --directory <已准备目录>` | 退出 0，文件树和快照摘要均一致。 |
+
+独立复核确认最终文件核对失败时保留部分内容，且不会生成快照。历史签名证据保留在 #61，本轮使用固定摘要验证归档。工具未运行配置脚本、构建二进制或安装组件。实际编译选项及对应源码随 #67 和最终分发范围审查。
