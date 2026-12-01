@@ -113,6 +113,16 @@ def main():
         assert not current.exists() and retained.read_text(encoding='utf-8') == initial['text']
         assert request_json('GET', f'/document-saves/{receipt}?version=before')['text'] == initial['text']
         retained.rename(current)  # Reset only this deliberate missing-file fixture for the healthy CLI case below.
+        sample = Path(__file__).resolve().parents[1] / 'contracts/samples/numbered-questions.docx'
+        upload = urllib.request.Request(
+            f'http://127.0.0.1:{port}/api/workspaces/default/imports?filename=fixture.docx',
+            data=sample.read_bytes(), headers={'Authorization': 'Bearer ' + token})
+        with opener.open(upload, timeout=30) as response:
+            job = json.load(response)
+        question, = request_json('POST', f"/api/workspaces/default/imports/{job['id']}/question-markdown",
+                                 {'expected_revision': job['draft_revision'], 'selected': [0], 'confirm': True})
+        question_root = data / 'workspaces/default/questions'
+        asset = next((question_root / question['id'] / 'assets').glob('*.png'))
         blocked = subprocess.run(command + ['--check-library', '--confirm-all-workspaces'], env=env, cwd=root,
                                  capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         assert blocked.returncode != 0, 'Diagnostics bypassed the active application lock'
@@ -134,8 +144,24 @@ def main():
         changed = inspect(1)
         assert {item['code'] for item in changed['issues']} == {
             'unreferenced_derived_candidate', 'workfile_index_changed'}
+        partial_question = question_root / 'interrupted-assets'
+        (partial_question / 'assets').mkdir(parents=True)
+        (partial_question / 'assets/keep.png').write_bytes(b'retained incomplete question fixture')
+        empty_question = question_root / 'interrupted-empty'
+        empty_question.mkdir()
+        raw = asset.read_bytes()
+        asset.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+        questions = inspect(1)
+        assert questions['issues'] and all(
+            dict(code='unreferenced_derived_candidate', severity='warning',
+                 relative_path=item.relative_to(data).as_posix()) in questions['issues']
+            for item in (partial_question, empty_question))
+        assert empty_question.is_dir()
+        assert dict(code='hash_mismatch', severity='error',
+                    relative_path=asset.relative_to(data).as_posix()) in questions['issues']
         summary = dict(frozen=True, active_lock_refused=True, healthy_case_verified=True, orphan_detected=True,
                        external_edit_detected=True, business_bytes_preserved=True, repair_performed=False,
+                       extracted_question_orphans_detected=True, copied_question_asset_verified=True,
                        recovery_preview_readonly=True, recovery_save_conflict_guard=True, recovery_explicit_save=True,
                        missing_source_copy=True, copy_creation_idempotent=True, original_missing_not_repaired=True)
         (root / 'result.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
