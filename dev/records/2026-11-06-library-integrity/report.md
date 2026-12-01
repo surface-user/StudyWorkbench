@@ -75,3 +75,8 @@ Ruff、Question Schema --check及git diff --check均退出0；本地Markdown检�
 实现提交434d4921d939d40c5c1128518f537da651baa720已commit/push，退出0；创建[草稿PR #5](https://github.com/surface-user/StudyWorkbench/pull/5)，base=codex/learning-workbench-20261106（#4、147198a），未合并/发行。该阶段实现/本地自动化/自审已完成，当前head CI继续实查；M2-05其他恢复范围仍进行中，不以本切片退出整个任务。
 
 本节及task仅补实际PR链接，为文档增量，不再改产品/测试代码。文档提交后的最终head CI以PR实时检查及描述为准，不将先前head绿灯套用到后续提交，不为记录自身SHA循环提交。用户未提交summary.md及.vscode仍保留未纳入本PR，旧分支不改写。原始数据/失败记录不上传，报告命令/源码快照及筛选边界按前述执行。
+## M2-05j 派生文件留存设计
+
+原草稿 [#94](https://github.com/surface-user/StudyWorkbench/pull/94) 记录了历史两版 Python 回归及 NTFS 夹具权限失败。本次在首发主线已有的巡检与离线容量报告上整理[留存契约](../../../docs/learning-workbench-contracts.md#derived-retention)。更新题目 Markdown 规范中对现行巡检的描述。处置预览、暂存、撤回和旧题恢复保持待实施。
+
+执行 `python -m pytest -q backend/tests/test_library_integrity.py backend/tests/test_recovery_storage.py backend/tests/test_office_storage.py backend/tests/test_download_storage.py`，111 项通过，7 项在创建 NTFS 硬链接或目录联接时因权限失败，退出 1。随后在独立合成数据目录原样重跑这 7 项，全部通过，退出 0。未改测试或业务代码，未使用个人数据库，人工测试已取消。

@@ -33,3 +33,6 @@
 实际setup安装/升级/卸载、无Python/无WebView2干净机、普通用户/中文空格路径、睡眠和硬件矩阵、完整传递依赖许可/SBOM/漏洞/代码签名仍待验。编译出setup、本机清单检查、专项冻结通过不代替它们。发布和合并必须取得对应授权。
 
 本机历史测试包路径与hash仅在[任务报告](../dev/README.md)记录，不在本指南维护多个“最新”入口；本轮未生成或替换测试包。
+### 可选 Temurin 离线开发工具
+
+`tools/prepare_java_runtime.py` 接收固定 Temurin JRE Windows x64 ZIP，验证完整摘要并解包到新目录，生成逐文件清单。可用 `tools/temurin_sources.py --help` 查看对应 JRE、源码、构建脚本和两份发行元数据输入。工具均只读取提供的归档，不安装或执行 Java。基础安装器继续排除 JRE。Office 增强包的组件配置、签名、再分发义务与实际安装验证随增强包审查。
