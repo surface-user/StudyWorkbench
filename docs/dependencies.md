@@ -69,3 +69,4 @@ flutter_inappwebview_windows0.6.0与VS18旧协程头存在历史STL1011失败，
 ## 源锁与发行成品核对
 
 发行维护可运行 `tools/source_sbom.py` 生成源码锁文件 SBOM，并用 `tools/source_vulnerabilities.py` 查询受支持的锁定包版本。[运行记录](../dev/records/2026-11-12-source-inventory/report.md)说明固定工具、排除范围与退出状态。最终成品须另行核对实际内嵌依赖。
+Temurin 21.0.13+9（Windows x64 HotSpot JRE）仅固定为离线开发核对输入，来自 Eclipse Adoptium 的 Temurin 21 发行。源文件以固定 OpenJDK/Temurin Build 提交和对应许可文本核对。核对范围、缺口和命令见[发行完整性记录](../dev/records/2026-11-10-release-integrity/report.md#可选-temurin-离线准备与来源核对)。

@@ -141,3 +141,15 @@ cwd为隔离源码副本，P/Q沿用前文。实际命令：
 提交前Q -X utf8 artifacts/license_copy_validate.py退出0：五份现有文件，其余436份#17基线保持；修改前备份匹配父head Git blob SHA，49文档相对链接、UTF-8/LF/尾空白与规范字节git diff --no-index --check无告警（差异查看返回1仅表示有变化）。全部原始日志/夹具/许可副本均留在忽略的artifacts或.local，不随PR上传，不读取个人库。
 
 实际交付：[独立草稿PR #18](https://github.com/surface-user/StudyWorkbench/pull/18)，分支codex/license-copy-boundary，base=#17最终96678f482a5504263bc78a36bdcab1a5f2939068，实现295380020ab5c1146493e5587718d0162124c3f4。提交前父head再次核实未变，五份明确文本按规范UTF-8/LF Base64上传并逐项匹配Git blob SHA，远端实现commit差异仅五份；以expected_sha推进，无强推或覆盖他人分支。task/原报告补实际PR链接；最终两份记录差异、五份远端回读与正式自审COMMENT继续核对，最终head/完整CI运行/检查时间及交付结论在PR描述维护，不循环提交自身SHA。当前最终head全CI尚未确认，保持待交付；只有自审、无独立审查/批准。整个发行任务及task仍进行中，不合并/发行，不接模型/人工测试，不实施旧题目目录恢复，原工作区改动及全部失败证据保留。
+## 可选 Temurin 离线准备与来源核对
+
+从 [#28](https://github.com/surface-user/StudyWorkbench/pull/28) 和 [#144](https://github.com/surface-user/StudyWorkbench/pull/144) 移植离线开发工具。保留固定发行输入、受限解包、架构检查、逐文件清单和对应源码核对。源码核对在读摘要前验证普通文件类型和固定长度。
+
+| 命令或操作 | 结果 |
+| --- | --- |
+| `python -m ruff check tools/prepare_java_runtime.py tools/temurin_sources.py backend/tests/test_java_runtime_preparation.py backend/tests/test_temurin_sources.py` | 退出 0 |
+| `python -m pytest -q backend/tests/test_java_runtime_preparation.py backend/tests/test_temurin_sources.py` | 44 项通过，退出 0 |
+| `python tools/prepare_java_runtime.py --package <发行ZIP> --destination <新目录>` | 退出 0。315 个文件，151829828 字节。核对 3 个 Windows x64 入口和 179 份许可文件。 |
+| `python tools/temurin_sources.py --jre <发行ZIP> --jre-metadata <运行时元数据> --sources <源码压缩包> --sources-metadata <源码元数据> --build-sources <构建脚本ZIP>` | 退出 0。70 个源码模块描述符，50 个 JRE 许可模块有描述符，31 个不同的许可文件名与正文摘要匹配，根 NOTICE 一致。 |
+
+独立评审以现行主线的文件清点逻辑核对同一发行材料。31 项正文之匹配依据是文件名与摘要，范围可以跨源码模块。本批不检查增强包制品、不签名、不发布。真实安装和再分发义务仍按最终制品核对。
