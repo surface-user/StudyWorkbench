@@ -33,6 +33,9 @@ def main():
         raise RuntimeError('Run with the pinned CPython 3.13.17 release interpreter, not a different bytecode version')
     check_backend_install_metadata(args.exe.parent)
     source_migrations = Path(__file__).resolve().parents[1] / 'backend/migrations'
+    source_version = source_migrations.parents[1] / 'pubspec.yaml'
+    if (args.exe.parent / '_internal/pubspec.yaml').read_bytes() != source_version.read_bytes():
+        raise ValueError('Frozen application version differs from root pubspec.yaml')
     staged_migrations = args.exe.parent / '_internal/migrations'
     scripts = [source_migrations / 'env.py', *source_migrations.glob('versions/*.py')]
     expected_migrations = {path.relative_to(source_migrations): path for path in scripts}

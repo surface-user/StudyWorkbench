@@ -9,7 +9,13 @@ $taskRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Push-Location $taskRoot
 try {
     $compiler = (Resolve-Path -LiteralPath $Iscc).Path
-    $appVersion = ((Select-String -LiteralPath 'apps/desktop/pubspec.yaml' -Pattern '^version:\s*(\S+)').Matches[0].Groups[1].Value -split '\+')[0]
+    $versionLines = @(Select-String -LiteralPath 'pubspec.yaml' -Pattern '^version:')
+    $versionPattern = '^version: +((?:[1-9][0-9]*|0)(?:\.(?:[1-9][0-9]*|0)){2})\+([1-9][0-9]*) *$'
+    if ($versionLines.Count -ne 1 -or $versionLines[0].Line -notmatch $versionPattern) {
+        throw 'Set exactly one version: MAJOR.MINOR.PATCH+BUILD in the root pubspec.yaml'
+    }
+    $appVersion = $Matches[1]
+    $buildNumber = $Matches[2]
     $runtime = (Resolve-Path -LiteralPath $WebViewInstaller).Path
     $signature = Get-AuthenticodeSignature -LiteralPath $runtime
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'WebView Runtime signature invalid' }
@@ -47,7 +53,7 @@ try {
     }
     & .local/release-venv/Scripts/python.exe tools/release_inventory.py --stage $stage
     if ($LASTEXITCODE -ne 0) { throw 'Inventory failed' }
-    & $compiler "--define=BuildRoot=$stage" "--define=WebViewInstaller=$runtime" "--define=AppVersion=$appVersion" packaging/windows/setup.iss
+    & $compiler "--define=BuildRoot=$stage" "--define=WebViewInstaller=$runtime" "--define=AppVersion=$appVersion" "--define=AppBuild=$buildNumber" packaging/windows/setup.iss
     if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
     Get-FileHash -LiteralPath 'dist/StudyWorkbench-M1-setup.exe' -Algorithm SHA256
     Write-Output "Staging directory: $stage"

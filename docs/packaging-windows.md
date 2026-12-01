@@ -1,5 +1,11 @@
 # Windows构建、安装与数据
 
+## 发行版本
+
+仓库根目录 `pubspec.yaml` 的 `version` 是唯一版本来源，格式为 `主版本.次版本.修订号+构建号`。首版为 `1.0.0+1`，GitHub 标签为 `v1.0.0`。Windows 应用及安装器都从根版本读取版本名和构建号。
+
+正式发版前同步 GitHub 标签，然后执行 `python scripts/release.py prepare` 校验根版本和既往标签。首版维持 `1.0.0+1`。后续小改动和修复可用 `prepare --bump patch` 推进修订号，新功能可用 `--bump minor`，大版本变更可用 `--bump major`。三种方式均将上次正式构建号加一。版本名和构建号都必须高于之前的正式版。此命令只检查或更新根版本，正式标签和发布在发行门槛通过后执行。
+
 ## 当前已实现
 
 构建基线Flutter/Dart、独立CPython3.13.17/PyInstaller onedir、Inno Setup portable工具、app-local CRT和WebView2离线安装器；不打包开发Anaconda。版本/来源/许可见[依赖](dependencies.md)。

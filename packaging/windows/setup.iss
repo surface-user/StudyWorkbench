@@ -6,12 +6,19 @@
   #define WebViewInstaller "..\..\.local\release-tools\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #error "AppVersion must come from the root pubspec.yaml"
+#endif
+#ifndef AppBuild
+  #error "AppBuild must come from the root pubspec.yaml"
 #endif
 [Setup]
 AppId={{64C69E18-79F7-47B8-82BC-6E6F39AA3A11}
 AppName=StudyWorkbench
 AppVersion={#AppVersion}
+AppVerName=StudyWorkbench {#AppVersion}+{#AppBuild}
+VersionInfoVersion={#AppVersion}.{#AppBuild}
+VersionInfoTextVersion={#AppVersion}+{#AppBuild}
+VersionInfoProductTextVersion={#AppVersion}+{#AppBuild}
 DefaultDirName={localappdata}\Programs\StudyWorkbench
 DisableDirPage=no
 PrivilegesRequired=lowest

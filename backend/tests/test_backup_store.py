@@ -291,8 +291,8 @@ def test_manifest_counts_cannot_replace_database_semantics(tmp_path):
 
 
 def test_application_version_and_typed_row_hashes_match_real_sources(tmp_path):
-    pubspec = Path(__file__).resolve().parents[2] / 'apps/desktop/pubspec.yaml'
-    assert re.search(r'^version:\s*(.+)$', pubspec.read_text(encoding='utf-8'), re.M)[1] == store.APP_VERSION
+    pubspec = Path(__file__).resolve().parents[2] / 'pubspec.yaml'
+    assert re.search(r'^version:\s*(.+)$', pubspec.read_text(encoding='utf-8'), re.M)[1] == store.application_version()
     path = tmp_path / 'typed.db'
     with sqlite3.connect(path) as connection:
         connection.execute('CREATE TABLE values_test (id INTEGER PRIMARY KEY, text TEXT, data BLOB, score REAL)')
