@@ -65,3 +65,7 @@ webview_windows0.4.0仅保留候选；已采用的是flutter_inappwebview。yt-d
 锁版本不代表无漏洞。本轮未做漏洞数据库审计、法律认证或重新联网验证上游版本。发行前必须核实际传递依赖、二进制配置、NOTICE/SBOM/签名和干净机；保留PDFium BUILD_LICENSES等组合许可，构建环境包清单不是完整发行SBOM。
 
 flutter_inappwebview_windows0.6.0与VS18旧协程头存在历史STL1011失败，CI固定windows-2022/VS2022；升级工具链前重验。WebView原生焦点/DPI/合成、Office复杂字体版式、媒体编码/音轨、NuGet供应链/离线构建及安装升级仍有未验项。历史来源见[依赖快照](../dev/archive/baseline-20261030/docs/dependencies.md)，仅需溯源时读取。
+
+## 源锁与发行成品核对
+
+发行维护可运行 `tools/source_sbom.py` 生成源码锁文件 SBOM，并用 `tools/source_vulnerabilities.py` 查询受支持的锁定包版本。[运行记录](../dev/records/2026-11-12-source-inventory/report.md)说明固定工具、排除范围与退出状态。最终成品须另行核对实际内嵌依赖。
