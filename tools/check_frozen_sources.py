@@ -25,6 +25,17 @@ def equivalent(actual, expected):
     return True
 
 
+def check_migrations(source_migrations, staged_migrations):
+    scripts = [source_migrations / 'env.py', *source_migrations.glob('versions/*.py')]
+    expected_migrations = {path.relative_to(source_migrations): path for path in scripts}
+    actual_migrations = {path.relative_to(staged_migrations): path
+                         for path in staged_migrations.rglob('*') if path.is_file()}
+    if actual_migrations.keys() != expected_migrations.keys() or any(
+        path.read_bytes() != actual_migrations[name].read_bytes() for name, path in expected_migrations.items()
+    ):
+        raise ValueError('Frozen database migration files differ from source')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path, required=True)
@@ -36,15 +47,7 @@ def main():
     source_version = source_migrations.parents[1] / 'pubspec.yaml'
     if (args.exe.parent / '_internal/pubspec.yaml').read_bytes() != source_version.read_bytes():
         raise ValueError('Frozen application version differs from root pubspec.yaml')
-    staged_migrations = args.exe.parent / '_internal/migrations'
-    scripts = [source_migrations / 'env.py', *source_migrations.glob('versions/*.py')]
-    expected_migrations = {path.relative_to(source_migrations): path for path in scripts}
-    actual_migrations = {path.relative_to(staged_migrations): path
-                         for path in staged_migrations.rglob('*') if path.is_file()}
-    if actual_migrations.keys() != expected_migrations.keys() or any(
-        path.read_bytes() != actual_migrations[name].read_bytes() for name, path in expected_migrations.items()
-    ):
-        raise ValueError('Frozen database migration files differ from source')
+    check_migrations(source_migrations, args.exe.parent / '_internal/migrations')
     archive = CArchiveReader(str(args.exe))
     name = next(n for n, item in archive.toc.items() if item[-1] == 'z')
     pyz = archive.open_embedded_archive(name)
