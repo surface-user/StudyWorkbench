@@ -6,7 +6,9 @@
 
 ### 会话与公共约定
 
-后端仅127.0.0.1随机端口，私有stdin首行JSON {token}，stdout握手返回port/api_version等启动状态，EOF退出。令牌至少32字符，只经管道/内存传递。业务API需Bearer，Host仅loopback，带Origin拒绝，无全局CORS及公开OpenAPI/docs。默认FastAPI detail错误体，不能假定所有错误都有error.code/request_id。
+后端仅127.0.0.1随机端口，私有stdin首行JSON {token}，stdout握手返回port/api_version等启动状态，EOF退出。令牌至少32字符，只经管道/内存传递。业务API需Bearer，Host仅loopback，带Origin拒绝，无全局CORS及公开OpenAPI/docs。
+
+`/api/` 在响应开始前返回 JSON 错误体 `{detail, error: {code, message, request_id}}`，HTTP 状态、业务 detail 和业务响应头保持原有语义。`X-Request-ID` 与服务器生成的 request_id 相同；恢复操作的业务幂等请求 ID 独立处理。框架校验错误保留脱敏的 loc/msg/type 列表，最多 100 项。意外错误返回固定提示，日志关联服务器请求 ID。非 API 响应和已开始的流式响应沿用原有处理。桌面兼容只有旧 detail 的后端。
 
 除标明全路径外，下表以W=`/api/workspaces/{workspace_id}`为前缀，节点N=`W/nodes/{node_id}`。归档/不存在空间及跨空间资源拒绝。常见状态401鉴权、403 Origin/能力、404未知/隔离、409冲突、413超预算、422输入非法，具体见服务实现；不能笼统把任意4xx当作预期结果。
 
@@ -100,6 +102,7 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 | PUT N/document | expected_sha256、text，冲突409，文本超限413；保存收据和重启对账 |
 | GET N/document-saves | 仅已有MD工作副本；offset≥0、limit1..100默认50，按随机ID升序分页（不是时间排序）。只含id/status/old_sha256/new_sha256，不读取正文、不返回磁盘路径 |
 | GET N/document-saves/{save_id}?version=before或pending | 同空间/节点收据、受管路径和记录hash核对后返回id/status/version/text/sha256/current_sha256/unavailable_reason；≤1MiB严格UTF-8，缺失/损坏/归属不符409、超限413，未知收据404。只读，不修复、不消费收据 |
+| POST N/document-merge-preview | base为original、before或pending，后两种须带save_id；提供expected_base_sha256、expected_current_sha256、text。核对同空间原件、题目工作副本归属或保存收据后只读预览。状态变化409，返回conflicted、text与基线、草稿、当前文件的SHA-256 |
 | POST N/previews | expected_source_sha256，拒绝额外字段；组件/源/队列冲突409、空间不足507；复用有效ready缓存或同节点待办 |
 | GET N/previews/{id}、POST N/previews/{id}/cancel | queued/running/ready/failed/cancelled/interrupted及可追溯摘要；不返回磁盘路径 |
 | GET N/previews/{id}/page?page=1 | 核对当前源和派生hash后PNG页图；丢失/篡改409，坏PDF/超时422 |
@@ -112,7 +115,9 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 
 “确认另存为新笔记”先重读/核对所选恢复点，再复用POST W/markdown-notes及PUT新节点/document，创建到当前空间根目录；不是新HTTP写接口。固定同窗口request_id、名称和已核对正文用于失败重试：已是目标hash/正文则对账成功，仍为创建响应的初始hash才普通保存，其他内容拒绝覆盖，保存仍有expected hash守卫。创建/保存非跨请求原子操作，失败保留收据、新笔记及源字节；关闭后可查已有笔记/创建收据，不承诺自动续写。同一重试不重复创建，改选名称或恢复点需关闭后重新操作。成功用普通节点导航打开，导航失败明确“已保存”，文件仍在目录。
 
-另存仅复制文字，不自动建立来源关系、解析/发布QuestionFile、修复原缺失路径或清除恢复点；原库完整性/备份仍按原规则校验。没有Agent工具、自动删除或三方合并。
+另存仅复制文字，不自动建立来源关系、解析或发布QuestionFile。缺失路径与恢复点保留，原库完整性和备份仍按原规则校验。
+
+三方预览仅使用与草稿基线摘要完全匹配且仍可读取的权威版本。无法确认题目工作路径归属、基线缺失或当前文件变化时返回409。合并结果和各输入最多1MiB UTF-8，请求帧最多8MiB，共用文档读取并发配额。重叠修改返回conflicted=true和空候选。界面明确确认后复查同一组摘要，只把非冲突候选载入现有草稿。后续普通保存仍校验当前文件摘要。
 
 ### 位置书签、备注与笔记来源（LW-02）
 
@@ -218,7 +223,7 @@ POST /{id}/pause保留字节、请求暂停；ready拒绝409。POST /{id}/retry�
 
 LW-00确定的markdown-notes、learning-marks及笔记关系、internal-links/resolve、learning-search已实现，见上文；离线整库恢复通过独立进程，不开放任意文件路径或网页业务桥。单空间合并仍未实现，不把资源export或只读包检查当作实际恢复结果。
 
-本地授权和人工候选审核见下文；R6其余工具/凭据与模型接口尚未实现。通用error.code/message/request_id响应包装尚未形成完整公共契约。不得调用[Agent设计](agent-design.md)中的拟议工具名当成现有HTTP接口。
+本地授权和人工候选审核见下文。R6 其余工具、凭据和模型接口尚未实现。[Agent 设计](agent-design.md)中的拟议工具须实现后才能作为 HTTP 接口使用。
 
 ## 待验证
 

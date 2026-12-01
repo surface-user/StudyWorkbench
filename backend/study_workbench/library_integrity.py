@@ -12,13 +12,14 @@ from pathlib import Path, PurePosixPath
 from .backup_archive import SUPPORTED_SCHEMA, archive_path
 from .backup_store import check_required_schema, connect, no_links, runtime_file
 from .data_root import DataLock, validate_root
+from .question_splitting import all_blocks
 
 ENTRY_LIMIT = 20000
 ROW_LIMIT = 50000
 BYTE_LIMIT = 512 * 1024 * 1024
 ISSUE_LIMIT = 200
 SECONDS = 30
-DERIVED = {'working', 'question-files', 'question-versions', 'previews'}
+DERIVED = {'working', 'question-files', 'question-versions', 'previews', 'questions'}
 
 
 class Incomplete(Exception):
@@ -116,13 +117,21 @@ def check_library(directory, *, install=None):
         except (OSError, ValueError):
             issue('unreadable_file', relative)
 
+    def count_row():
+        checkpoint()
+        result['rows_checked'] += 1
+        if result['rows_checked'] > ROW_LIMIT:
+            raise Incomplete('row_limit')
+
     def rows(db, table):
         for row in db.execute('SELECT * FROM ' + table):  # Only fixed internal table names.
-            checkpoint()
-            result['rows_checked'] += 1
-            if result['rows_checked'] > ROW_LIMIT:
-                raise Incomplete('row_limit')
+            count_row()
             yield row
+
+    def resource(db, workspace, identifier):
+        count_row()
+        return db.execute('SELECT relative_path, sha256, size FROM resources WHERE id=? AND workspace_id=?',
+                          (identifier, workspace)).fetchone()
 
     with DataLock(root):
         try:
@@ -153,6 +162,31 @@ def check_library(directory, *, install=None):
                         verify(row['relative_path'], row['sha256'], row['size'],
                                workspace=row['workspace_id'],
                                optional=table == 'media_entries' and row['status'] != 'ready')
+                for row in rows(db, 'markdown_questions'):
+                    workspace = row['workspace_id']
+                    if not re.fullmatch('[0-9a-f]{32}', row['id']):
+                        issue('unsafe_reference')
+                        continue
+                    directory = f"workspaces/{workspace}/questions/{row['id']}"
+                    markdown = resource(db, workspace, row['markdown_resource_id'])
+                    if markdown is None or markdown['relative_path'] != directory + '/question.md':
+                        issue('invalid_legacy_question_reference')
+                        continue
+                    seen = set()
+                    for block in all_blocks(json.loads(row['content'])):
+                        checkpoint()
+                        if block['type'] != 'image' or block['attachment_id'] in seen:
+                            continue
+                        asset_id = block['attachment_id']
+                        seen.add(asset_id)
+                        if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]{0,127}', asset_id):
+                            issue('unsafe_reference')
+                            continue
+                        asset = resource(db, workspace, asset_id)
+                        if asset is None:
+                            issue('invalid_legacy_attachment_reference')
+                            continue
+                        verify(f'{directory}/assets/{asset_id}.png', asset['sha256'], asset['size'], workspace=workspace)
                 workspaces = {}
                 for row in rows(db, 'document_workfiles'):
                     workspaces[row['node_id']] = row['workspace_id']

@@ -1,5 +1,5 @@
 """Bound actual ASGI body bytes, including requests without Content-Length."""
-from starlette.responses import JSONResponse
+from .api_errors import error_response
 
 IMPORT_LIMIT = 8 * 1024 * 1024
 
@@ -16,7 +16,8 @@ class RequestLimits:
             # The authorized streaming handler enforces MEDIA_LIMIT on actual chunks, without buffering video in RAM.
             return await self.app(scope, receive, send)
         limit = (32 * 1024 * 1024 if path.startswith('/api/workspaces/') and path.endswith('/layout')
-                 else 8 * 1024 * 1024 if path.startswith('/api/workspaces/') and path.endswith('/document')
+                 else 8 * 1024 * 1024 if path.startswith('/api/workspaces/') and
+                 path.endswith(('/document', '/document-merge-preview'))
                  else IMPORT_LIMIT if path.startswith("/api/workspaces/") and path.endswith("/imports")
                  else 2 * 1024 * 1024 if path.startswith("/api/workspaces/") and
                  "/notes/" in path
@@ -30,7 +31,7 @@ class RequestLimits:
             chunk = message.get("body", b"")
             size += len(chunk)
             if size > limit:
-                return await JSONResponse({"detail": "Request too large"}, status_code=413)(scope, receive, send)
+                return await error_response(scope, 413, "Request too large")(scope, receive, send)
             chunks.append(chunk)
             if not message.get("more_body", False):
                 break
