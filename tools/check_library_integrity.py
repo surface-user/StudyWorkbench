@@ -45,6 +45,17 @@ def main():
         return {p.relative_to(data).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in data.rglob('*') if p.is_file() and p.name != '.study.lock'}
 
+    def capacity(operation):
+        before = snapshot()
+        run = subprocess.run(command + [operation, '--confirm-all-workspaces'], env=env, cwd=root,
+                             capture_output=True, text=True, encoding='utf-8', timeout=60,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        assert run.returncode == 0, run.stderr[-1000:]
+        report = json.loads(run.stdout)['result']
+        assert report['complete'] and not report['data_modified'] and not report['deletion_authorized']
+        assert snapshot() == before
+        return report
+
     try:
         process.stdin.write(json.dumps({'token': token}) + '\n')
         process.stdin.flush()
@@ -122,6 +133,11 @@ def main():
         assert not process.stderr.read().strip()
         healthy = inspect(0)
         assert healthy['healthy'] and not healthy['issues']
+        recovery_size = capacity('--report-recovery-storage')
+        assert recovery_size['categories']['current_workfile']['file_count'] == 2
+        assert recovery_size['categories']['before_recovery']['file_count'] >= 2
+        assert capacity('--report-office-storage')['file_count'] == 0
+        assert capacity('--report-download-storage')['file_count'] == 0
         orphan = data / 'workspaces/default/working' / node / 'orphan-generation'
         orphan.mkdir()
         (orphan / 'keep').write_bytes(b'self-authored retained orphan')
@@ -136,6 +152,7 @@ def main():
             'unreferenced_derived_candidate', 'workfile_index_changed'}
         summary = dict(frozen=True, active_lock_refused=True, healthy_case_verified=True, orphan_detected=True,
                        external_edit_detected=True, business_bytes_preserved=True, repair_performed=False,
+                       offline_capacity_commands_verified=True,
                        recovery_preview_readonly=True, recovery_save_conflict_guard=True, recovery_explicit_save=True,
                        missing_source_copy=True, copy_creation_idempotent=True, original_missing_not_repaired=True)
         (root / 'result.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
