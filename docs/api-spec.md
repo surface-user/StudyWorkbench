@@ -6,7 +6,9 @@
 
 ### 会话与公共约定
 
-后端仅127.0.0.1随机端口，私有stdin首行JSON {token}，stdout握手返回port/api_version等启动状态，EOF退出。令牌至少32字符，只经管道/内存传递。业务API需Bearer，Host仅loopback，带Origin拒绝，无全局CORS及公开OpenAPI/docs。默认FastAPI detail错误体，不能假定所有错误都有error.code/request_id。
+后端仅127.0.0.1随机端口，私有stdin首行JSON {token}，stdout握手返回port/api_version等启动状态，EOF退出。令牌至少32字符，只经管道/内存传递。业务API需Bearer，Host仅loopback，带Origin拒绝，无全局CORS及公开OpenAPI/docs。
+
+`/api/` 在响应开始前返回 JSON 错误体 `{detail, error: {code, message, request_id}}`，HTTP 状态、业务 detail 和业务响应头保持原有语义。`X-Request-ID` 与服务器生成的 request_id 相同；恢复操作的业务幂等请求 ID 独立处理。框架校验错误保留脱敏的 loc/msg/type 列表，最多 100 项。意外错误返回固定提示，日志关联服务器请求 ID。非 API 响应和已开始的流式响应沿用原有处理。桌面兼容只有旧 detail 的后端。
 
 除标明全路径外，下表以W=`/api/workspaces/{workspace_id}`为前缀，节点N=`W/nodes/{node_id}`。归档/不存在空间及跨空间资源拒绝。常见状态401鉴权、403 Origin/能力、404未知/隔离、409冲突、413超预算、422输入非法，具体见服务实现；不能笼统把任意4xx当作预期结果。
 
