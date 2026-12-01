@@ -100,6 +100,7 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 | PUT N/document | expected_sha256、text，冲突409，文本超限413；保存收据和重启对账 |
 | GET N/document-saves | 仅已有MD工作副本；offset≥0、limit1..100默认50，按随机ID升序分页（不是时间排序）。只含id/status/old_sha256/new_sha256，不读取正文、不返回磁盘路径 |
 | GET N/document-saves/{save_id}?version=before或pending | 同空间/节点收据、受管路径和记录hash核对后返回id/status/version/text/sha256/current_sha256/unavailable_reason；≤1MiB严格UTF-8，缺失/损坏/归属不符409、超限413，未知收据404。只读，不修复、不消费收据 |
+| POST N/document-merge-preview | base为original、before或pending，后两种须带save_id；提供expected_base_sha256、expected_current_sha256、text。核对同空间原件、题目工作副本归属或保存收据后只读预览。状态变化409，返回conflicted、text与基线、草稿、当前文件的SHA-256 |
 | POST N/previews | expected_source_sha256，拒绝额外字段；组件/源/队列冲突409、空间不足507；复用有效ready缓存或同节点待办 |
 | GET N/previews/{id}、POST N/previews/{id}/cancel | queued/running/ready/failed/cancelled/interrupted及可追溯摘要；不返回磁盘路径 |
 | GET N/previews/{id}/page?page=1 | 核对当前源和派生hash后PNG页图；丢失/篡改409，坏PDF/超时422 |
@@ -112,7 +113,9 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 
 “确认另存为新笔记”先重读/核对所选恢复点，再复用POST W/markdown-notes及PUT新节点/document，创建到当前空间根目录；不是新HTTP写接口。固定同窗口request_id、名称和已核对正文用于失败重试：已是目标hash/正文则对账成功，仍为创建响应的初始hash才普通保存，其他内容拒绝覆盖，保存仍有expected hash守卫。创建/保存非跨请求原子操作，失败保留收据、新笔记及源字节；关闭后可查已有笔记/创建收据，不承诺自动续写。同一重试不重复创建，改选名称或恢复点需关闭后重新操作。成功用普通节点导航打开，导航失败明确“已保存”，文件仍在目录。
 
-另存仅复制文字，不自动建立来源关系、解析/发布QuestionFile、修复原缺失路径或清除恢复点；原库完整性/备份仍按原规则校验。没有Agent工具、自动删除或三方合并。
+另存仅复制文字，不自动建立来源关系、解析或发布QuestionFile。缺失路径与恢复点保留，原库完整性和备份仍按原规则校验。
+
+三方预览仅使用与草稿基线摘要完全匹配且仍可读取的权威版本。无法确认题目工作路径归属、基线缺失或当前文件变化时返回409。合并结果和各输入最多1MiB UTF-8，请求帧最多8MiB，共用文档读取并发配额。重叠修改返回conflicted=true和空候选。界面明确确认后复查同一组摘要，只把非冲突候选载入现有草稿。后续普通保存仍校验当前文件摘要。
 
 ### 位置书签、备注与笔记来源（LW-02）
 
