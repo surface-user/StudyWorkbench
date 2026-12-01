@@ -106,6 +106,7 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 | POST N/previews | expected_source_sha256，拒绝额外字段；组件/源/队列冲突409、空间不足507；复用有效ready缓存或同节点待办 |
 | GET N/previews/{id}、POST N/previews/{id}/cancel | queued/running/ready/failed/cancelled/interrupted及可追溯摘要；不返回磁盘路径 |
 | GET N/previews/{id}/page?page=1 | 核对当前源和派生hash后PNG页图；丢失/篡改409，坏PDF/超时422 |
+| GET N/document-word-outline | expected_sha256 绑定当前空间 DOCX 原件，first_position 默认 1。原件最多 32 MiB，每页最多 50 个正文段落或整表位置，每项摘录最多 120 字符。没有纯文本可摘录的对象使用 excerpt_unavailable。结构不支持时返回 available=false |
 
 文档读取/渲染最多2并发，忙429；MD1MiB、预览20万字符；PDF128MiB/2000页/逐页最长边2048；PNG/JPEG16MiB/1600万像素；DOCX结构8MiB。DOCX/PPTX可选分页输入32MiB、单worker/4待办、独立profile/Job和90秒引擎执行限时（不含完整运行时验证）。旧DOC/PPT明确unsupported；动态/外链等输入拒绝，原件保留。详细预算见[架构](architecture.md)与[ADR0009](adr/0009-offline-office-previews.md)。
 
