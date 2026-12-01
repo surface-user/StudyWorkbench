@@ -97,6 +97,7 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 | GET N/document：通用文本 | TXT/JSON/CSV/LOG/VTT/SRT返回type=text、source_format和position_kind；TXT为text_line，其余resource。≤1MiB严格UTF-8，非法编码422、超限413；原文字面显示，不自动解析题库、不执行公式/脚本，工作副本编辑仍仅MD |
 | GET N/document：XLSX | type=spreadsheet、source_format=xlsx、position_kind=resource、renderer_version=xlsx-values-v1；sheets含name/state/cells（address/value/formula/cache_missing），另有cell_count。公式仅取现有缓存、无缓存提示，字符串字面显示，无编辑/计算/网络读取；源超16MiB为413，损坏/不支持/预算/20秒超时422 |
 | GET N/document-page?page=1 | PDF页图PNG base64、来源hash及渲染器版本 |
+| POST N/document-columns | 显式预览当前空间中未移除节点的托管 PDF 单页。请求 `page`（整数 1–2000）、`expected_sha256`，拒绝额外参数。原件最多 8 MiB，只读 |
 | GET N/relative-image?path=... | 同空间逻辑树相对PNG/JPEG，拒绝网络/绝对/越根；允许树内父导航，目标缺失404 |
 | POST N/working-copy | expected_sha256，仅MD显式创建，原件不变 |
 | PUT N/document | expected_sha256、text，冲突409，文本超限413；保存收据和重启对账 |
@@ -109,6 +110,8 @@ creation_status为prepared/ready/interrupted/conflict；status在未完成时同
 | GET N/document-word-outline | expected_sha256 绑定当前空间 DOCX 原件，first_position 默认 1。原件最多 32 MiB，每页最多 50 个正文段落或整表位置，每项摘录最多 120 字符。没有纯文本可摘录的对象使用 excerpt_unavailable。结构不支持时返回 available=false |
 
 文档读取/渲染最多2并发，忙429；MD1MiB、预览20万字符；PDF128MiB/2000页/逐页最长边2048；PNG/JPEG16MiB/1600万像素；DOCX结构8MiB。DOCX/PPTX可选分页输入32MiB、单worker/4待办、独立profile/Job和90秒引擎执行限时（不含完整运行时验证）。旧DOC/PPT明确unsupported；动态/外链等输入拒绝，原件保留。详细预算见[架构](architecture.md)与[ADR0009](adr/0009-offline-office-previews.md)。
+
+PDF 双栏预览返回原件 ID 和 SHA-256、页号、页数、`renderer_version=pdfium-columns-v1`。可用时返回 `columns`，左栏在前，每栏含自上而下的 `text` 与相对可见页框的归一化 `box=[left,top,right,bottom]`。旋转、空栏、跨栏字形或图形、重叠文字行及预算不足返回 `available=false` 和原因。当页码超出原件页数、文件无法解析或 worker 超过 20 秒时返回 422。双栏能力只提供读取结果，原页仍可单独查看。
 
 保存恢复点内容读取同样受2并发门禁约束，保留已移除节点的现有标签访问语义。成功保存后pending已移入当前文件，原pending不可读是正常情况，不用其他内容冒充。当前文件不可读、题目工作副本缺少归属佐证或该节点任一保存仍prepared时，current_sha256=null并给出原因，恢复点可预览或另存独立笔记，暂不能载入原草稿。题目原文佐证与登记摘要不一致时返回409。否则current_sha256为读取时的当前文件hash，后续写入仍走普通保存。
 

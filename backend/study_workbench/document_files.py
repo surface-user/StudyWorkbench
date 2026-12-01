@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from . import office_runtime
 from .backup_archive import archive_path
 from .db import DocumentSave, DocumentWorkfile, QuestionFileRecord, Resource, write_transaction
+from .document_view_worker import PDF_COLUMN_SOURCE_LIMIT
 from .documents import convert_document
 from .explorer import node_in, relative_node
 from .imports import read_resource, resource_path
@@ -94,6 +95,8 @@ def raster(data, mode, page=1, *, first_position=None):
             raise HTTPException(422, 'XLSX只读解析失败或超过20秒：可能损坏、加密、含外部关系或超出预算；原件保留') from error
         if mode == 'docx-outline':
             raise HTTPException(422, 'Word 正文预览失败或超时；原件保留') from error
+        if mode == 'pdf-columns':
+            raise HTTPException(422, 'PDF 双栏预览失败或超时；原件保留') from error
         raise HTTPException(422, '文档渲染失败或超过20秒；可能损坏、加密或超限，原件保留') from error
 
 
@@ -106,6 +109,12 @@ class SaveText(BaseModel):
 class CreateCopy(BaseModel):
     model_config = ConfigDict(extra='forbid')
     expected_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+
+
+class ColumnPage(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    expected_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+    page: int = Field(ge=1, le=2000)
 
 
 class MergeText(BaseModel):
@@ -418,6 +427,38 @@ class DocumentFiles:
                 data = read_resource(self.root, original)
             return {**raster(data, 'docx-outline', first_position=first_position),
                     'resource_id': original.id, 'source_sha256': expected_sha256}
+
+        @router.post('/document-columns')
+        @limited_view
+        def columns(workspace_id: str, node_id: str, body: ColumnPage):
+            with Session(self.engine) as session:
+                require_workspace(session, workspace_id)
+                node = node_in(session, workspace_id, node_id)
+                if node.removed_at is not None or node.kind != 'resource':
+                    raise HTTPException(404, 'PDF 原件不存在')
+                original = session.get(Resource, node.resource_id)
+                if original is None or original.workspace_id != workspace_id:
+                    raise HTTPException(404, 'PDF 原件不存在')
+                if Path(original.original_name).suffix.lower() != '.pdf':
+                    raise HTTPException(422, '双栏预览只支持 PDF 原件')
+                try:
+                    parts = PurePosixPath(archive_path(original.relative_path)).parts
+                    if len(parts) < 3 or parts[:2] != ('workspaces', workspace_id) or type(original.size) is not int:
+                        raise ValueError('Invalid source metadata')
+                except ValueError as error:
+                    raise HTTPException(409, 'PDF 原件归属不符；文件保留') from error
+                if original.sha256 != body.expected_sha256:
+                    raise HTTPException(409, 'PDF 原件版本已变化；文件保留')
+                if not 0 < original.size <= PDF_COLUMN_SOURCE_LIMIT:
+                    raise HTTPException(413, 'PDF 双栏预览最多支持 8 MiB 原件')
+                if not resource_path(self.root, original.relative_path).is_file():
+                    raise HTTPException(409, 'PDF 原件不可读取；文件保留')
+                data = read_resource(self.root, original)
+                resource_id = original.id
+            if not data.startswith(b'%PDF-'):
+                raise HTTPException(422, 'PDF 原件格式无效')
+            return {**raster(data, 'pdf-columns', body.page),
+                    'resource_id': resource_id, 'source_sha256': body.expected_sha256}
 
         @router.get('/document-page')
         @limited_view
