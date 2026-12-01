@@ -97,17 +97,49 @@ def test_optimized_cli_still_rejects_changed_payload(staged):
 
 
 @pytest.mark.parametrize('operation', [1, 2])
-def test_local_install_source_is_rejected_before_copy_or_pe_read(staged, operation, monkeypatch):
+@pytest.mark.parametrize('raw', [
+    b'{"url":"file:///fixture/local.whl"}',
+    b'{"url":"git+file:///fixture/repo"}',
+    b'{"url":"C:/fixture/local.whl"}',
+    b'{"url":"/fixture/local.whl"}',
+    b'{"url":42}',
+    b'{}',
+    b'!',
+    b'x' * 65537,
+], ids=['file-url', 'git-file', 'drive', 'absolute', 'wrong-type', 'missing', 'invalid-json', 'oversized'])
+def test_invalid_install_source_is_rejected_before_copy_or_pe_read(staged, operation, raw, monkeypatch):
     stage, checker, collector, calls = staged
     marker = stage / 'backend/_internal/fixture.dist-info/direct_url.json'
     marker.parent.mkdir(parents=True)
-    marker.write_text('{"url":"file:///fixture/local.whl"}', encoding='utf-8')
+    marker.write_bytes(raw)
+    inventory = manifest(stage)
+    inventory['files'][marker.relative_to(stage).as_posix()] = hashlib.sha256(raw).hexdigest()
+    save_manifest(stage, inventory)
     before = snapshot(stage)
     if operation == 2:
         monkeypatch.setattr(sys, 'argv', ['release_inventory.py', '--stage', str(stage)])
-    with pytest.raises(ValueError, match='local installation path'):
+    with pytest.raises(ValueError, match='local installation path|Python installation metadata') as error:
         (checker.main if operation == 1 else collector.main)()
+    assert 'fixture' not in str(error.value)
     assert not calls['opened']
+    assert snapshot(stage) == before
+
+
+def test_remote_backend_provenance_and_separate_component_are_preserved(staged):
+    stage, checker, _, _ = staged
+    inventory = manifest(stage)
+    for relative, url in [
+        ('backend/_internal/fixture.dist-info/direct_url.json', 'https://example.test/wheel'),
+        ('component/fixture.dist-info/direct_url.json', 'file:///fixture/other'),
+    ]:
+        path = stage / relative
+        path.parent.mkdir(parents=True)
+        data = json.dumps({'url': url}).encode()
+        path.write_bytes(data)
+        inventory['files'][relative] = hashlib.sha256(data).hexdigest()
+    save_manifest(stage, inventory)
+    before = snapshot(stage)
+    checker.main()
     assert snapshot(stage) == before
 
 
