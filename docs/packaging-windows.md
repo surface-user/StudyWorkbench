@@ -10,6 +10,8 @@
 
 ## 当前已实现
 
+可对单次冻结后端调用 `tools/export_frozen_file_sbom.py`，用同次覆盖报告和 Python 来源证据导出文件路径、哈希及库身份。交付范围和复验命令见[文件清单记录](../dev/records/2026-11-20-patched-backend-sbom/report.md)。
+
 构建基线Flutter/Dart、独立CPython3.13.17/PyInstaller onedir、Inno Setup portable工具、app-local CRT和WebView2离线安装器；不打包开发Anaconda。版本/来源/许可见[依赖](dependencies.md)。
 
 仓库根先执行packaging/windows/prepare-tools.ps1验证固定下载SHA256/签名并建立.local/release-venv，再执行packaging/windows/build-release.ps1。构建从pubspec.yaml读取版本，写全新staging，收集Python/Dart/Flutter/native许可证、文件hash与PE依赖。Windows构建串行；只能交付配套前端data/app.so与冻结backend，不能只拿exe或旧runner后端。
