@@ -10,11 +10,15 @@
 
 ## 当前已实现
 
+可对单次冻结后端调用 `tools/export_frozen_file_sbom.py`，用同次覆盖报告和 Python 来源证据导出文件路径、哈希及库身份。交付范围和复验命令见[文件清单记录](../dev/records/2026-11-20-patched-backend-sbom/report.md)。
+
 构建基线Flutter/Dart、独立CPython3.13.17/PyInstaller onedir、Inno Setup portable工具、app-local CRT和WebView2离线安装器；不打包开发Anaconda。版本/来源/许可见[依赖](dependencies.md)。
 
 仓库根先执行packaging/windows/prepare-tools.ps1验证固定下载SHA256/签名并建立.local/release-venv，再执行packaging/windows/build-release.ps1。构建从pubspec.yaml读取版本，写全新staging，收集Python/Dart/Flutter/native许可证、文件hash与PE依赖。Windows构建串行；只能交付配套前端data/app.so与冻结backend，不能只拿exe或旧runner后端。
 
 编译安装器前核对暂存文件路径集合和 SHA-256，拒绝链接或重解析点、非 x64 入口及包含本地安装路径的 Python 包元数据。校验失败时停止编译并保留暂存目录。可选组件继续按各自加载域核对。
+
+固定 CPython 3.13.17 的 `libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll` 在暂存时按仓库的来源清单逐件核对。三份 DLL 齐备且匹配时，将两份对应许可原文写入 `licenses/_native/cpython-native-3.13.17/`，并在 `build-inventory.json` 记录 `native_license_texts`。部分 DLL、摘要冲突或已有许可字节不匹配会拒绝构建。发行校验从来源清单独立复验暂存字节和记录。完整许可、分发义务、漏洞与发行状态仍分别验证。
 
 可选LibreOffice26.8.1组件以prepare-office-runtime.ps1 -Package <固定MSI> -Destination <新目录>管理镜像解包，不注册系统安装或关联。build-release.ps1默认不带组件；显式-OfficeRuntime <已核目录>才经tools/stage_office_runtime.py复制清单/许可并校验。拒绝覆盖现有组件目录。历史清单19417文件/约1.47GiB（不含MSI/清单），体积属于当时固定版本；默认主包不增加此组件。
 

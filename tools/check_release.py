@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import pefile
-from release_inventory import check_backend_install_metadata, stage_files
+from release_inventory import check_backend_install_metadata, stage_files, verify_native_license_texts
 
 
 def main():
@@ -30,6 +30,7 @@ def main():
         with path.open("rb") as handle:
             if hashlib.file_digest(handle, "sha256").hexdigest() != expected:
                 raise ValueError(f"SHA-256 mismatch: {relative}")
+    verify_native_license_texts(stage, payload, inventory.get("native_license_texts"))
     files = {path.name.lower() for path in payload.values()}
     if "python313.dll" not in files or "python312.dll" in files:
         raise ValueError("Unexpected Python DLLs in the release")
