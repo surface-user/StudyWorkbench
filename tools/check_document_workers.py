@@ -56,3 +56,12 @@ response = subprocess.run([*command, '--parse-document', '.docx'], input=numbere
                           check=True, timeout=45, env=environment, cwd=root)
 check_numbered_cell(json.loads(response.stdout))
 print('docx: numbered rich table cell stays with its original question, including image and math')
+
+raw = (root / 'contracts/samples/two-column-order.pdf').read_bytes()
+response = subprocess.run([*command, '--view-document', 'pdf-columns'], input=b'{"page":1}\n' + raw,
+                          capture_output=True, check=True, timeout=20, env=environment, cwd=root)
+columns = json.loads(response.stdout)
+assert columns['available'] and columns['page'] == columns['page_count'] == 1
+assert columns['renderer_version'] == 'pdfium-columns-v1'
+assert [column['text'] for column in columns['columns']] == ['Left first\nLeft second', 'Right first\nRight second']
+print('pdf: explicit two-column reading order passed')

@@ -18,6 +18,8 @@
 
 编译安装器前核对暂存文件路径集合和 SHA-256，拒绝链接或重解析点、非 x64 入口及包含本地安装路径的 Python 包元数据。校验失败时停止编译并保留暂存目录。可选组件继续按各自加载域核对。
 
+固定 CPython 3.13.17 的 `libcrypto-3.dll`、`libssl-3.dll`、`libffi-8.dll` 在暂存时按仓库的来源清单逐件核对。三份 DLL 齐备且匹配时，将两份对应许可原文写入 `licenses/_native/cpython-native-3.13.17/`，并在 `build-inventory.json` 记录 `native_license_texts`。部分 DLL、摘要冲突或已有许可字节不匹配会拒绝构建。发行校验从来源清单独立复验暂存字节和记录。完整许可、分发义务、漏洞与发行状态仍分别验证。
+
 可选LibreOffice26.8.1组件以prepare-office-runtime.ps1 -Package <固定MSI> -Destination <新目录>管理镜像解包，不注册系统安装或关联。build-release.ps1默认不带组件；显式-OfficeRuntime <已核目录>才经tools/stage_office_runtime.py复制清单/许可并校验。拒绝覆盖现有组件目录。历史清单19417文件/约1.47GiB（不含MSI/清单），体积属于当时固定版本；默认主包不增加此组件。
 
 后端相对安装根定位组件，仅启动环境可用STUDY_OFFICE_RUNTIME指定可信绝对路径，HTTP不接受转换器路径/命令。完整核验运行时会增加耗时，90秒限制只约束引擎执行。
