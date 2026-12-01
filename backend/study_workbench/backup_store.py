@@ -7,6 +7,7 @@ import re
 import shutil
 import sqlite3
 import stat
+import sys
 import zipfile
 from contextlib import closing
 from datetime import datetime, timezone
@@ -18,7 +19,13 @@ from .data_root import DataLock, digest, validate_root, write_settings
 
 CHUNK = 1024 * 1024
 VALUE_LIMIT = 64 * CHUNK
-APP_VERSION = '1.0.0+1'
+def application_version():
+    root = Path(sys._MEIPASS) if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[2]
+    text = (root / 'pubspec.yaml').read_text(encoding='utf-8')
+    matches = re.findall(r'^version: +([0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*) *$', text, re.M)
+    if len(matches) != 1:
+        raise ValueError('Expected one application version in the root pubspec.yaml')
+    return matches[0]
 
 
 def no_links(path):
@@ -218,7 +225,9 @@ def clean_owned_stage(stage, parent):
     shutil.rmtree(stage)
 
 
-def create_backup(source, output, *, app_version=APP_VERSION, install=None, checkpoint=lambda _: None):
+def create_backup(source, output, *, app_version=None, install=None, checkpoint=lambda _: None):
+    if app_version is None:
+        app_version = application_version()
     no_links(source)
     source = validate_root(source, install)
     envelope.archive_path(output.name)
