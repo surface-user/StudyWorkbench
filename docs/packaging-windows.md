@@ -26,7 +26,7 @@
 
 ## 规划中
 
-自动升级/完整回滚产品流程、下载/转码组件、正式签名发行按专项实施。FFmpeg须先锁定实际构建开关与LGPL/GPL/nonfree及来源义务；本地生成样本不等于可随产品分发。
+自动升级/完整回滚产品流程、下载/转码组件、正式签名发行按专项实施。FFmpeg须先锁定实际构建开关与LGPL/GPL/nonfree及来源义务；本地生成样本不等于可随产品分发。开发机可用 `tools/prepare_ffmpeg_component.py` 离线验证并解包固定的 FFmpeg 9.0.2 源码。来源校验、两条命令和剩余发行条件见[下载记录](../dev/records/2026-11-05-lw07-downloads/report.md#固定-ffmpeg-源码离线准备)。
 
 ## 待验证
 
