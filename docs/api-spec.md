@@ -198,6 +198,12 @@ TXT结果kind=text_resource且content_sha256绑定已核原件；正文命中时
 
 POST W/media/import?filename=...为MP4/WebM/M4A流式导入≤512MiB；GET W/media?offset=0&limit=50；GET W/media/{id}/player核对hash后发放只绑定该媒体的临时能力。专用 `/media/library/{id}/player|content|state?cap=...`，content支持GET/HEAD/Range，state为GET/POST(position/speed/subtitle)。能力不是业务Bearer，失效/归档/文件变化拒绝，重启重新申请，不暴露主机桥。
 
+`POST W/media/{id}/input-preview` 接收唯一字段 `expected_sha256`（64 位小写十六进制字符串）。入口沿用会话令牌、Host、Origin 和活动空间校验，复用两个查看任务槽，繁忙返回 429。仅处理已入库且实际长度、摘要与登记值相符的同空间媒体原件或已入库的下载尝试文件。路径由登记记录确定。打开前须确认目标是普通文件，路径中无符号链接和重解析点。读取前后核对文件身份、大小和时间。版本不符或文件变化返回 409。
+
+`local-mp4-input-v1` 只接受该策略支持的非分片 MP4 H.264/AAC 或 M4A AAC 结构。视频和音频各最多一轨，需有本文件内的样本数据和唯一的自包含数据引用。WebM、分片、外部引用、加密、其他编解码器和不支持的布局返回 422。预算为 512 MiB 输入、2 MiB 元数据读取、4096 个 box、每表最多 100 万项与 30 秒协作限时，超限返回 413。阻塞中的系统调用可在返回后确认超时。
+
+响应包含 `media_id`、`policy_version`、`container`、`streams`、`size`、`sha256`、`native_probe_performed`。`streams` 给出 `role` 和 `declared_codec`，`native_probe_performed` 恒为 `false`。本接口仅报告结构声明，解码能力需要另验。预检不写原件、播放状态或任务。既有导入及播放器继续接受原有格式。
+
 保留 `/api/questions/demo`、`/api/attempts`（GET/POST）、W/questions/demo、`/api/player`及`/media/demo?cap=...`。旧业务入口固定default空间，不跟随当前UI空间暗改作用域；演示题展示包含答案，不是保密考试接口。
 
 ## 离线完整学习库备份恢复（LW-05）

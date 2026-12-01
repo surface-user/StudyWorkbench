@@ -113,3 +113,21 @@ D F --no-version-check analyze --no-pub：退出0，无问题，101.6秒，analy
 | `python tools/prepare_ffmpeg_component.py verify-source --package <固定归档> --directory <已准备目录>` | 退出 0，文件树和快照摘要均一致。 |
 
 独立复核确认最终文件核对失败时保留部分内容，且不会生成快照。历史签名证据保留在 #61，本轮使用固定摘要验证归档。工具未运行配置脚本、构建二进制或安装组件。实际编译选项及对应源码随 #67 和最终分发范围审查。
+
+## 2026-12-02 受管 MP4/M4A 静态预检
+
+从 [#73](https://github.com/surface-user/StudyWorkbench/pull/73) 的 `ec9afd6` 提取静态解析和只读媒体 API，基于当前主线 `3aa9594`。入口按同空间媒体 ID 和预期 SHA-256 绑定原件。在现有查看并发预算内读取受管导入文件或已入库的下载尝试，复核实际摘要和文件身份，仅返回声明的轨道和编解码器。媒体哈希和结构扫描共用 30 秒协作限时，最终文件检查后再次核对截止时间。现有导入、播放器及 Range 保持原兼容性；接口能力见 [API 契约](../../../docs/api-spec.md)。
+
+在独立工作树运行自动化，原始结果留在忽略的 `artifacts/20261202-media-preview`。两套环境与当前后端锁中 70 个包版本一致。Python 3.12.7 使用现有测试解释器，冻结包使用独立 CPython 3.13.17。
+
+| 命令或操作 | 结果 |
+| --- | --- |
+| `python -X utf8 -m pytest -q backend/tests/test_media_inputs.py -k completed_metadata_scan` | 原实现退出 1，错过截止时间仍返回成功。补丁后同一断言纳入专项通过。 |
+| `python -X utf8 -m pytest -q backend/tests/test_media_inputs.py backend/tests/test_media_library.py backend/tests/test_media_download_http.py backend/tests/test_media_downloads.py backend/tests/test_api_errors.py` | Python 3.12.7 和 3.13.17 各 120 项通过，退出 0。初轮各 119 项通过，1 项因沙箱禁止创建 Windows 联接而失败。使用允许创建联接的独立测试目录原样复跑，联接拒绝及文件留存断言通过。 |
+| `python -m ruff check backend tools`、`git diff --check` | 退出 0。 |
+| `packaging/windows/build-backend.ps1 -Python <固定 CPython 3.13.17>` | 退出 0，48 个冻结业务模块与源码一致。 |
+| `python -X utf8 tools/check_api_errors.py --test-root .local/api-source-media`，及加 `--exe dist/study_backend/study_backend.exe --test-root .local/api-frozen-media` 的独立运行 | 源码和冻结版各退出 0，各 47 项及 26 个独立错误关联 ID。实际 HTTP 验证重启、受管媒体摘要和只读性、结构化错误、权限及旧媒体 Range。 |
+
+下载来源回归使用合成媒体和受控传输替身，媒体发布、查询和静态检查经过现有业务入口。此次验证覆盖结构声明。实际解码、原生探测、桌面入口和新 PR 的远端 CI 仍另行核验。
+
+复审后在打开前检查最终路径的 `lstat` 文件类型，同时保留打开后的 `fstat`。新增目录夹具将 `open` 替换为失败断言。用 `-k nonregular_source` 在修复前复现进入 `open`，退出 1。补丁后上述五套用例在 Python 3.12.7 和 3.13.17 各通过 121 项，退出 0。Ruff 和 Git 空白检查通过。源码与重新构建的冻结包各重新通过 47 项 HTTP 检查和 26 个关联 ID，48 个冻结业务模块与源码一致。复跑日志和 JUnit 保存在同一忽略的产物目录，文件名带 `r2`。
