@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from . import backup_archive as envelope
 from .data_root import DataLock, digest, validate_root, write_settings
+from .db import Base
 
 CHUNK = 1024 * 1024
 VALUE_LIMIT = 64 * CHUNK
@@ -102,6 +103,16 @@ def table_summary(connection, checkpoint=lambda _: None, columns=None):
     return result
 
 
+def check_required_schema(connection):
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table in Base.metadata.tables.values():
+        if table.name not in tables:
+            raise ValueError('备份数据库缺少必要数据表：' + table.name)
+        columns = {row['name'] for row in connection.execute(f'PRAGMA table_info({quoted(table.name)})')}
+        if not set(table.columns.keys()).issubset(columns):
+            raise ValueError('备份数据库缺少必要数据列：' + table.name)
+
+
 def database_info(path, checkpoint=lambda _: None):
     with closing(connect(path)) as connection:
         connection.set_progress_handler(lambda: (checkpoint('database-check'), 0)[1], 10000)
@@ -112,6 +123,8 @@ def database_info(path, checkpoint=lambda _: None):
         revisions = [row[0] for row in connection.execute('SELECT version_num FROM alembic_version')]
         if len(revisions) != 1 or not '0001' <= revisions[0] <= envelope.SUPPORTED_SCHEMA:
             raise ValueError('备份数据库版本不支持')
+        if revisions[0] == envelope.SUPPORTED_SCHEMA:
+            check_required_schema(connection)
         return revisions[0], table_summary(connection, checkpoint)
 
 

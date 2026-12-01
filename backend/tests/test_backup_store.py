@@ -242,6 +242,31 @@ def test_old_schema_restore_preserves_old_rows_and_retains_migration_backup(tmp_
     assert store.database_info(source / 'study.db')[0] == '0006'
 
 
+def test_incomplete_current_schema_leaves_existing_library_selected(tmp_path, monkeypatch):
+    source, broken = tmp_path / 'source', tmp_path / 'broken'
+    library(source)
+    library(broken)
+    with sqlite3.connect(broken / 'study.db') as connection:
+        connection.execute('ALTER TABLE media_entries RENAME TO retired_media_entries')
+    package = tmp_path / 'backup.zip'
+    with pytest.raises(ValueError, match='缺少必要数据表.*media_entries'):
+        store.create_backup(broken, package)
+    assert not package.exists()
+
+    # Older versions could produce backups from an incomplete current schema.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(store, 'check_required_schema', lambda _: None)
+        store.create_backup(broken, package)
+    config = tmp_path / 'settings.json'
+    write_settings(config, source)
+    before = config.read_bytes()
+    target = tmp_path / 'restored'
+    with pytest.raises(ValueError, match='缺少必要数据表.*media_entries'):
+        store.restore_backup(package, target, config)
+    assert config.read_bytes() == before
+    assert not (target / 'study.db').exists()
+
+
 def test_manifest_counts_cannot_replace_database_semantics(tmp_path):
     source = tmp_path / 'source'
     library(source)
