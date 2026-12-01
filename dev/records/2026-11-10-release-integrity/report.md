@@ -153,3 +153,20 @@ cwd为隔离源码副本，P/Q沿用前文。实际命令：
 | `python tools/temurin_sources.py --jre <发行ZIP> --jre-metadata <运行时元数据> --sources <源码压缩包> --sources-metadata <源码元数据> --build-sources <构建脚本ZIP>` | 退出 0。70 个源码模块描述符，50 个 JRE 许可模块有描述符，31 个不同的许可文件名与正文摘要匹配，根 NOTICE 一致。 |
 
 独立评审以现行主线的文件清点逻辑核对同一发行材料。31 项正文之匹配依据是文件名与摘要，范围可以跨源码模块。本批不检查增强包制品、不签名、不发布。真实安装和再分发义务仍按最终制品核对。
+
+
+## 2026-12-02 固定 CPython 原生许可暂存与复验
+
+在主线 `3aa9594695952aed22946077dcf0a89fe55e87a1` 上合并移植两个历史切片的原生许可逻辑。沿用已经进入主线的固定原文和来源清单，增加三份 DLL 的暂存预检、两份原文的专用目录和发行检查的独立复验。保留现行 Python 安装来源、文件清单、路径和 PE 检查。没有该组 DLL 的通用暂存目录仍可使用，存在部分组件时拒绝继续。两份正确的既有原文可重复使用，冲突或复制失败保留现场。历史来源见 [#99](https://github.com/surface-user/StudyWorkbench/pull/99) 和 [#105](https://github.com/surface-user/StudyWorkbench/pull/105)。
+
+验证使用 Windows CPython 3.13.17 与当前工作副本。日志和 JUnit 在忽略的 `artifacts/native-license-stage-20261202/`。
+
+| 命令或检查 | 结果 |
+| --- | --- |
+| `python -m ruff check --no-cache backend tools` 和 `python tools/export_question_schema.py --check` | 均退出 0。 |
+| `python -X utf8 -m pytest -q backend/tests/test_release_inventory.py` | 首轮 105 通过、2 项现有目录联接夹具因创建权限失败，退出 1。仅换用能创建夹具的受限测试上下文后，107 项通过，退出 0。保留首轮失败。 |
+| `python -X utf8 tools/check_release.py <首发暂存副本>` | 补录前退出 1，缺少原生许可记录。 |
+| `python -X utf8 tools/release_inventory.py --stage <首发暂存副本>` | 退出 0。三份真实 DLL 匹配，原 1,290 项的摘要均相同，只新增两份许可原文。 |
+| `python -X utf8 tools/check_release.py <首发暂存副本>` | 补录后退出 0。1,292 项文件摘要与现行发行检查全部通过。 |
+
+实物副本来源为 `9c45726` 的首发暂存目录，后端 EXE SHA-256 为 `69b4b6c16552710489ea431b768732949b37766ba79f19dd96a1c7ddad66caac`。固定来源记录 SHA-256 为 `bf378e5a38ae40dc6b3961ebda842d5ee6bcec963605ce3c45436dfc991c20e3`。首发暂存原目录保留。此次为本地实现和自动化验证，最终独立评审与对应提交的 CI 待后续 PR。产品许可闭合、分发义务、漏洞、签名和安装器仍按实际发行件确定，OpenSSL 3.5.9 的已有发行阻断仍待处置。人工测试按现行决定已取消。
