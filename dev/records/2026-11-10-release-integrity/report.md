@@ -1,5 +1,11 @@
 # M0-02 / M1-04 发行文件清单完整性
 
+## 冻结后端 SBOM 的主线集成复核
+
+从 [#42](https://github.com/surface-user/StudyWorkbench/pull/42) 提取受信任本地构建的冻结后端清单工具及自动化。依赖主线的暂存路径枚举、冻结源码核对和源码锁清单。保留未知成员和映射缺口，输入的构建提交和摘要需要由调用者预先核对。
+
+Windows Python 3.13.17 运行 `python -m pytest -q backend/tests/test_frozen_sbom.py`，52 项通过，Ruff 退出 0。对 `9c45726` 首发冻结后端执行 `tools/frozen_sbom.py`，先核对同一锁文件和业务源码，使用固定 Syft 比对 974 个实际文件。工具退出 2，记录包身份范围仍有缺口。原始清单与扫描结果保留在本地，最终产品成品范围另行复核。独立评审通过本地构建证据工具范围。
+
 ## 首发基础版集成复核 2026-12-01
 
 基于首发主线 `9c45726` 整合 [#16](https://github.com/surface-user/StudyWorkbench/pull/16)、[#17](https://github.com/surface-user/StudyWorkbench/pull/17) 和 [#18](https://github.com/surface-user/StudyWorkbench/pull/18)，保留 #157 的冻结与安装来源检查及 #159 的安装器版本参数。安装器编译前核对完整路径集合、SHA-256、入口 PE 架构和依赖许可写入位置。恢复 #98 的独立暂存检查调用。校验在优化解释器下仍执行。
