@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import ImportJob, MarkdownQuestion, Resource, write_transaction
+from .documents import MAX_ASSETS
 from .imports import read_resource, resource_path, validate_attachments
 from .question_splitting import all_blocks, draft_revision, markdown
 from .workspaces import require_workspace
@@ -54,8 +55,18 @@ def markdown_router(engine, root):
                 return [describe(item) for item in existing]
             original = session.get(Resource, job.resource_id)
             read_resource(root, original)
+            output_assets = 0
             for ordinal in body.selected:
-                validate_attachments(session, workspace_id, all_blocks(drafts[ordinal]), root)
+                blocks = all_blocks(drafts[ordinal])
+                for attachment_id in {block['attachment_id'] for block in blocks if block['type'] == 'image'}:
+                    resource = session.get(Resource, attachment_id)
+                    if resource is None or resource.workspace_id != workspace_id or resource.size < 0:
+                        raise HTTPException(422, '附件不存在或不属于当前工作空间')
+                    # Each selected question has its own portable asset directory.
+                    output_assets += resource.size
+                    if output_assets > MAX_ASSETS:
+                        raise HTTPException(413, '所选题目的图片副本超过64MiB，请缩小选择范围')
+                validate_attachments(session, workspace_id, blocks, root)
             results = []
             for ordinal in sorted(body.selected):
                 draft = drafts[ordinal]
@@ -77,6 +88,9 @@ def markdown_router(engine, root):
                               'regions': draft['regions'], 'parser_version': job.parser_version,
                               'verification': 'unverified', 'answer_status': 'not_inferred'}
                 provenance['shared_material_ids'] = [m['id'] for m in draft.get('shared_materials', [])]
+                provenance['shared_materials'] = [
+                    {key: value for key, value in material.items() if key != 'blocks'}
+                    for material in draft.get('shared_materials', [])]
                 provenance['text_status'] = draft.get('text_status', 'extracted')
                 # JSON inside a fenced metadata section keeps arbitrary filenames out of Markdown syntax.
                 content = markdown(draft) + f'\n---\n来源位置：{pages}\n\n```json\n' + json.dumps(
